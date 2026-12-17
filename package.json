@@ -1,0 +1,27 @@
+{
+  "name": "aburidashi",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @aburidashi/web dev",
+    "build": "pnpm --filter @aburidashi/web build",
+    "test": "pnpm -r --if-present test",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "fixtures": "pnpm --filter @aburidashi/fixtures gen",
+    "e2e": "pnpm --filter @aburidashi/web e2e",
+    "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm e2e",
+    "deploy": "pnpm build && wrangler deploy"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "typescript": "7.0.2",
+    "wrangler": "4.173.1",
+    "@types/node": "26.6.12"
+  }
+}
