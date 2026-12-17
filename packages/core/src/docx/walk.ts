@@ -1,3 +1,4 @@
+import { matchPhrases } from '../phrases';
 import type { Evidence, Hiddenness } from '../types';
 import { blend, contrastRatio, NAMED_COLORS, parseHex, type Rgb, toHex, WHITE } from './color';
 import {
@@ -27,7 +28,8 @@ import {
   isOn,
 } from './xml';
 
-export type HiddenTechnique = 'docx-vanish' | 'docx-same-color' | 'docx-tiny';
+export type HiddenTechnique =
+  'docx-vanish' | 'docx-same-color' | 'docx-tiny' | 'off-page' | 'metadata';
 
 export interface HiddenRun {
   technique: HiddenTechnique;
@@ -65,11 +67,15 @@ interface Ctx {
   table?: { id: string; rPr: RunProps } | undefined;
   /** Content of a text box anchored in a hidden run. */
   forcedVanish: boolean;
+  /** Content of a text box placed off the page or drawn at (almost) zero size. */
+  boxHidden?: HiddenRun | undefined;
 }
 
 interface ParaCtx extends Ctx {
   pStyle?: string | undefined;
   pShd?: Fill | undefined;
+  /** Field instructions (w:instrText) seen in this paragraph, flushed at its end. */
+  field?: { text: string };
 }
 
 /** Character scale (w:w) below which glyphs collapse into a sliver. */
@@ -95,6 +101,14 @@ const SKIP = new Set([
 ]);
 
 const VML_SHAPES = new Set(['shape', 'rect', 'roundrect', 'oval', 'polyline', 'arc', 'curve']);
+/** EMU per point (DrawingML lengths). */
+const EMU_PER_PT = 12_700;
+/** A text box at most this big (points) on a side shows nothing readable. */
+const ZERO_BOX_PT = 1;
+/** Offsets beyond this many points are off any page (A0 is about 3370 pt long). */
+const FAR_OFFSET_PT = 4000;
+/** Non-rendered text (alt text, tooltips, field codes) longer than this is reported without phrases. */
+const LONG_NONRENDERED = 200;
 
 function skipped(el: Element): boolean {
   return inNs(el, 'w') && SKIP.has(el.localName ?? '');
@@ -128,14 +142,19 @@ function paragraph(p: Element, ctx: Ctx, out: Para[]): void {
   const pShd = parseShd(child(pPr, 'w', 'shd'), theme) ?? sheet.chain(pStyle)?.pShd;
   const para: Para = { runs: [] };
   const deferred: Para[] = [];
-  inline(p, { ...ctx, pStyle, pShd }, para.runs, deferred);
+  const field = { text: '' };
+  inline(p, { ...ctx, pStyle, pShd, field }, para.runs, deferred);
+  nonRendered(para.runs, field.text.trim(), 'w:instrText');
   out.push(para, ...deferred);
 }
 
 function inline(el: Element, pctx: ParaCtx, runs: RunText[], deferred: Para[]): void {
   for (const c of elements(el)) {
     if (isEl(c, 'w', 'r') || isEl(c, 'm', 'r')) run(c, pctx, runs, deferred);
-    else if (isEl(c, 'w', 'p')) paragraph(c, pctx, deferred);
+    else if (isEl(c, 'w', 'hyperlink')) {
+      inline(c, pctx, runs, deferred);
+      nonRendered(runs, attr(c, 'w', 'tooltip')?.trim() ?? '', 'w:tooltip');
+    } else if (isEl(c, 'w', 'p')) paragraph(c, pctx, deferred);
     else if (isEl(c, 'w', 'tbl')) table(c, pctx, deferred);
     else if (isEl(c, 'mc', 'AlternateContent')) {
       const alt = alternative(c);
@@ -185,10 +204,15 @@ function run(r: Element, pctx: ParaCtx, runs: RunText[], deferred: Para[]): void
           flush();
           ruby(c, pctx, runs, deferred);
           break;
+        case 'instrText':
+          if (pctx.field) pctx.field.text += c.textContent ?? '';
+          break;
         case 'drawing':
         case 'pict':
         case 'object':
           textBoxes(c, pctx, deferred, pctx.forcedVanish || eff.vanish);
+          flush();
+          altTexts(c, runs);
           break;
       }
     }
@@ -211,20 +235,158 @@ function ruby(el: Element, pctx: ParaCtx, runs: RunText[], deferred: Para[]): vo
 /** Text boxes inside drawings / VML: their paragraphs follow the anchoring paragraph. */
 function textBoxes(el: Element, pctx: ParaCtx, deferred: Para[], vanish: boolean): void {
   const { env } = pctx;
-  const visit = (node: Element, layers: readonly Fill[]): void => {
+  const visit = (node: Element, layers: readonly Fill[], box: HiddenRun | undefined): void => {
     for (const c of elements(node)) {
       if (isEl(c, 'mc', 'AlternateContent')) {
         const alt = alternative(c);
-        if (alt) visit(alt, layers);
-      } else if (isEl(c, 'wps', 'wsp')) visit(c, [...layers, shapeFill(c, env.theme)]);
-      else if (isVmlShape(c)) visit(c, [...layers, vmlFill(c)]);
+        if (alt) visit(alt, layers, box);
+      } else if (isEl(c, 'wp', 'anchor') || isEl(c, 'wp', 'inline')) {
+        visit(c, layers, box ?? drawingPlacement(c));
+      } else if (isEl(c, 'wps', 'wsp')) visit(c, [...layers, shapeFill(c, env.theme)], box);
+      else if (isVmlShape(c)) visit(c, [...layers, vmlFill(c)], box ?? vmlPlacement(c));
       else if (isEl(c, 'w', 'txbxContent')) {
-        walkBlock(c, { env, layers, forcedVanish: vanish }, deferred);
-      } else visit(c, layers);
+        walkBlock(c, { env, layers, forcedVanish: vanish, boxHidden: box }, deferred);
+      } else visit(c, layers, box);
     }
   };
   const root = isEl(el, 'mc', 'AlternateContent') ? alternative(el) : el;
-  if (root) visit(root, []);
+  if (root) visit(root, [], pctx.boxHidden);
+}
+
+const xmlEvidence = (element: string, value: string | number): Evidence => ({
+  method: 'xml',
+  metrics: { element, value },
+});
+
+/**
+ * DrawingML placement that no reader sees: an extent of (almost) zero (wp:extent cx/cy), or an anchor
+ * offset (wp:positionH / wp:positionV posOffset) that puts the whole box off any page.
+ */
+function drawingPlacement(drawing: Element): HiddenRun | undefined {
+  const extent = child(drawing, 'wp', 'extent');
+  const cx = intAttr(extent, null, 'cx');
+  const cy = intAttr(extent, null, 'cy');
+  if (
+    (cx !== undefined && cx / EMU_PER_PT <= ZERO_BOX_PT) ||
+    (cy !== undefined && cy / EMU_PER_PT <= ZERO_BOX_PT)
+  ) {
+    return {
+      technique: 'docx-tiny',
+      hiddenness: 'likely',
+      evidence: [xmlEvidence('wp:extent', `${cx ?? '?'}x${cy ?? '?'}`)],
+    };
+  }
+  if (!isEl(drawing, 'wp', 'anchor')) return undefined;
+  for (const [axis, size] of [
+    ['positionH', cx],
+    ['positionV', cy],
+  ] as const) {
+    const pos = child(drawing, 'wp', axis);
+    const raw = child(pos, 'wp', 'posOffset')?.textContent?.trim();
+    if (!raw || !/^-?\d+$/.test(raw)) continue;
+    const offPt = Number(raw) / EMU_PER_PT;
+    const endPt = offPt + (size ?? 0) / EMU_PER_PT;
+    if (endPt <= -ZERO_BOX_PT || offPt >= FAR_OFFSET_PT) {
+      return {
+        technique: 'off-page',
+        hiddenness: 'likely',
+        evidence: [xmlEvidence(`wp:${axis}`, Number(raw))],
+      };
+    }
+  }
+  return undefined;
+}
+
+/** VML style lengths in points ('12pt', '-9999px', '2in', '0'). */
+function vmlLength(style: string, prop: string): number | undefined {
+  const m = new RegExp(
+    `(?:^|;)\\s*${prop}\\s*:\\s*(-?[\\d.]+)\\s*(pt|px|in|cm|mm|pc|em)?`,
+    'i',
+  ).exec(style);
+  if (!m) return undefined;
+  const v = Number(m[1]);
+  if (!Number.isFinite(v)) return undefined;
+  const unit = (m[2] ?? 'px').toLowerCase();
+  const factor: Record<string, number> = {
+    pt: 1,
+    px: 0.75,
+    in: 72,
+    cm: 72 / 2.54,
+    mm: 72 / 25.4,
+    pc: 12,
+    em: 12,
+  };
+  return v * (factor[unit] ?? 1);
+}
+
+/** The same for a VML shape's inline style (width/height ≈ 0, left/top/margins far off the page). */
+function vmlPlacement(shape: Element): HiddenRun | undefined {
+  const style = attr(shape, null, 'style') ?? '';
+  for (const prop of ['width', 'height']) {
+    const v = vmlLength(style, prop);
+    if (v !== undefined && v <= ZERO_BOX_PT) {
+      return {
+        technique: 'docx-tiny',
+        hiddenness: 'likely',
+        evidence: [xmlEvidence(`v:${prop}`, v)],
+      };
+    }
+  }
+  const width = vmlLength(style, 'width') ?? 0;
+  const height = vmlLength(style, 'height') ?? 0;
+  for (const prop of ['margin-left', 'left', 'margin-top', 'top']) {
+    const v = vmlLength(style, prop);
+    if (v === undefined) continue;
+    const size = prop.endsWith('left') ? width : height;
+    if (v + size <= -ZERO_BOX_PT || v >= FAR_OFFSET_PT) {
+      return {
+        technique: 'off-page',
+        hiddenness: 'likely',
+        evidence: [xmlEvidence(`v:${prop}`, v)],
+      };
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Text Word never paints but text pipelines hand to a model: picture alt text (wp:docPr descr / title, which
+ * mammoth and markitdown emit), hyperlink tooltips and field instructions. Added as a hidden 'metadata' run
+ * only when it reads as an instruction or is unusually long, like document properties.
+ */
+function nonRendered(runs: RunText[], value: string, element: string): void {
+  if (!value) return;
+  if (matchPhrases(value).length === 0 && [...value].length <= LONG_NONRENDERED) return;
+  runs.push(
+    { text: ' ' },
+    {
+      text: value,
+      hidden: {
+        technique: 'metadata',
+        hiddenness: 'possible',
+        evidence: [xmlEvidence(element, 'text')],
+      },
+    },
+    { text: ' ' },
+  );
+}
+
+function altTexts(drawing: Element, runs: RunText[]): void {
+  const seen = new Set<string>();
+  const visit = (el: Element): void => {
+    for (const c of elements(el)) {
+      if (isEl(c, 'wp', 'docPr')) {
+        for (const name of ['descr', 'title']) {
+          const v = attr(c, null, name)?.trim();
+          if (v && !seen.has(v)) {
+            seen.add(v);
+            nonRendered(runs, v, `wp:docPr@${name}`);
+          }
+        }
+      } else visit(c);
+    }
+  };
+  visit(drawing);
 }
 
 function isVmlShape(el: Element): boolean {
@@ -517,6 +679,9 @@ function classify(eff: EffectiveRun, pctx: ParaCtx): HiddenRun | undefined {
   ];
   if (vanish) {
     return { technique: 'docx-vanish', hiddenness: 'certain', evidence: others([vanish]) };
+  }
+  if (pctx.boxHidden) {
+    return { ...pctx.boxHidden, evidence: others([...pctx.boxHidden.evidence]) };
   }
   if (color && color.hiddenness === 'certain') {
     return {

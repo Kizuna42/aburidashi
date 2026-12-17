@@ -42,7 +42,7 @@ export type Technique =
   | 'css-transparent' // opacity 0 / transparent colour
   | 'css-tiny' // font-size below threshold
   | 'css-same-color' // text colour equals effective background
-  | 'aria-hidden' // aria-hidden="true" text that is also not visible
+  | 'aria-hidden' // kept for schema stability only: no scanner emits it (aria-hidden is evidence, DESIGN §2.2)
   | 'html-comment' // <!-- --> in HTML
   | 'html-nonrendered' // <template>, <noscript>, <meta content>, <title> mismatch, etc.
   | 'md-comment' // <!-- --> or [//]: # (...) in Markdown
@@ -272,7 +272,10 @@ export interface Settings {
   minContrast: number;
   /** Fraction of changed pixels in a text box below which the run has "no ink" — 0.01. */
   minInkRatio: number;
-  /** Pages rendered for perception; later pages get structure-only checks — 30. */
+  /**
+   * Pages rendered for perception; later pages get structure-only checks — 100. Long enough that padding a
+   * résumé or paper to push a payload past the limit costs pages a reader notices; about 50 ms per page.
+   */
   maxPerceptionPages: number;
   /** Device pixels per point for perception renders — 2. */
   renderScale: number;
@@ -285,7 +288,7 @@ export const DEFAULT_SETTINGS: Settings = {
   minFontPx: 3,
   minContrast: 1.5,
   minInkRatio: 0.01,
-  maxPerceptionPages: 30,
+  maxPerceptionPages: 100,
   renderScale: 2,
   redactSnippets: false,
 };

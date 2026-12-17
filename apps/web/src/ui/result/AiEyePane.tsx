@@ -1,7 +1,7 @@
 import type { AiTextSegment, ScanResult } from '@aburidashi/core';
 import { useSignal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
-import { formatNumber, useT } from '../../i18n';
+import { formatNumber, formatPart, isBodyPart, useT } from '../../i18n';
 import { selectFinding, selection } from '../../state/store';
 import { Icon } from '../components/Icon';
 import { Visible } from '../components/Visible';
@@ -12,13 +12,8 @@ function Separator({ seg, prev }: { seg: AiTextSegment; prev: AiTextSegment | un
   if (seg.page !== undefined && seg.page !== prev?.page) {
     return <span class="ai-sep">{t.aiEye.pageSep(seg.page)}</span>;
   }
-  if (
-    seg.part &&
-    seg.part !== prev?.part &&
-    seg.part !== 'body' &&
-    seg.part !== 'word/document.xml'
-  ) {
-    return <span class="ai-sep">{t.location.part[seg.part] ?? seg.part}</span>;
+  if (seg.part && seg.part !== prev?.part && !isBodyPart(seg.part)) {
+    return <span class="ai-sep">{formatPart(seg.part, t)}</span>;
   }
   return null;
 }

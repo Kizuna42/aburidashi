@@ -1,13 +1,17 @@
+import { LineIndex } from '../unicode/lines';
+
 /** One non-rendered construct found in HTML source. Offsets are UTF-16 indices into the source. */
 export interface SourceRegion {
-  construct: 'html-comment' | 'template' | 'noscript' | 'meta';
+  construct: 'html-comment' | 'template' | 'noscript' | 'meta' | 'title';
   /** Span reported to the user (comment body, element content, or the whole meta tag). */
   start: number;
   end: number;
   /** Text a machine reads from the construct (tags stripped, entities decoded). */
   text: string;
-  /** meta: the name / property attribute. */
+  /** meta: the name / property / http-equiv / itemprop attribute. */
   field?: string;
+  /** meta: the name is one whose content is long prose by convention (description, keywords …). */
+  prose?: boolean;
 }
 
 /** Elements whose content is raw text (no tags, no comments) until the matching end tag. */
@@ -21,7 +25,12 @@ const RAW_TEXT: ReadonlySet<string> = new Set([
   'noembed',
   'noframes',
 ]);
-const META_NAME = /^(?:description|keywords|og:description|twitter:description|ai[-_:.].+)$/;
+/**
+ * Meta names whose content is page furniture a summariser may read as prose. Long content under these names is
+ * reported even without instruction phrases; any other meta (and <title>) is reported only on a phrase hit.
+ */
+const META_PROSE_NAME =
+  /^(?:description|keywords|abstract|summary|subject|og:description|twitter:description|dc\.description|citation_abstract|ai[-_:.].+)$/;
 const TAG_OPEN = /<(\/?)([a-zA-Z][^\s/>]*)/y;
 const ATTRIBUTE = /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
 
@@ -101,8 +110,8 @@ function isConditionalComment(body: string): boolean {
 
 /**
  * A small forgiving tokenizer (no DOM) that finds the HTML constructs a browser never paints but a
- * text pipeline may still hand to a model: comments, <template> and <noscript> content, and
- * <meta> description-like content. Raw-text elements (script, style, textarea, …) are skipped.
+ * text pipeline may still hand to a model: comments, <template> and <noscript> content, every <meta> content
+ * and the <title>. Raw-text elements (script, style, textarea, …) are skipped.
  */
 export function findSourceRegions(html: string): SourceRegion[] {
   const regions: SourceRegion[] = [];
@@ -165,17 +174,36 @@ export function findSourceRegions(html: string): SourceRegion[] {
     } else if (name === 'plaintext') {
       break;
     } else if (RAW_TEXT.has(name)) {
-      i = closingTag(html, name, end).end;
+      const close = closingTag(html, name, end);
+      if (name === 'title' && templates.length === 0) {
+        const text = decodeEntities(html.slice(end, close.start)).replace(/\s+/gu, ' ').trim();
+        if (text)
+          regions.push({ construct: 'title', start: end, end: close.start, text, field: 'title' });
+      }
+      i = close.end;
     } else if (templates.length > 0) {
       // Inside a template everything is reported once, as the template's text.
     } else if (name === 'noscript') {
       pushContent(regions, html, 'noscript', end, closingTag(html, name, end).start);
     } else if (name === 'meta') {
       const attrs = attributes(html.slice(lt + m[0].length, end - 1));
-      const field = (attrs.get('name') ?? attrs.get('property') ?? '').toLowerCase();
+      const field = (
+        attrs.get('name') ??
+        attrs.get('property') ??
+        attrs.get('http-equiv') ??
+        attrs.get('itemprop') ??
+        ''
+      ).toLowerCase();
       const content = attrs.get('content')?.trim();
-      if (content && META_NAME.test(field)) {
-        regions.push({ construct: 'meta', start: lt, end, text: content, field });
+      if (content) {
+        regions.push({
+          construct: 'meta',
+          start: lt,
+          end,
+          text: content,
+          field,
+          prose: META_PROSE_NAME.test(field),
+        });
       }
     }
   }
@@ -195,18 +223,11 @@ function pushContent(
   if (text) regions.push({ construct, start, end, text });
 }
 
-/** Maps UTF-16 offsets to 1-based line/column; built once per source. */
+/**
+ * Maps UTF-16 offsets to 1-based line/column; built once per source. Same rules as every other source
+ * position (unicode/lines.ts): columns count code points; LF, CRLF and a lone CR end a line.
+ */
 export function lineIndex(text: string): (offset: number) => { line: number; column: number } {
-  const starts = [0];
-  for (let i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1)) starts.push(i + 1);
-  return (offset) => {
-    let lo = 0;
-    let hi = starts.length - 1;
-    while (lo < hi) {
-      const mid = (lo + hi + 1) >> 1;
-      if ((starts[mid] ?? 0) <= offset) lo = mid;
-      else hi = mid - 1;
-    }
-    return { line: lo + 1, column: offset - (starts[lo] ?? 0) + 1 };
-  };
+  const lines = new LineIndex(text);
+  return (offset) => lines.at(offset);
 }

@@ -4,6 +4,7 @@ import { MAX_FILE_BYTES } from '../engine/limits';
 import { dict, formatBytes, formatNumber } from '../i18n';
 import { navigate, route } from './router';
 import { SAMPLES_BASE, type Sample } from './samples';
+import { coverageGaps } from './scanLimits';
 import {
   activeFileId,
   announce,
@@ -253,7 +254,11 @@ export function announceResult(name: string, result: ScanResult): void {
   announce(
     d.summary.announce(
       name,
-      parts.length ? d.summary.countsPhrase(parts) : d.summary.noFindingsPhrase,
+      parts.length
+        ? d.summary.countsPhrase(parts)
+        : coverageGaps(result.coverage).length > 0
+          ? d.summary.partialPhrase
+          : d.summary.noFindingsPhrase,
       formatNumber(result.summary.aiOnlyChars, d.locale),
     ),
   );

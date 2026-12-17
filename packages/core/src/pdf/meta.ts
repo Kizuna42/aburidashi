@@ -4,7 +4,7 @@ import type { Finding, Location, Technique } from '../types';
 import { scanUnicode } from '../unicode';
 import type { PdfMetadataInput } from './types';
 
-type Construct = 'info-dict' | 'xmp' | 'annotation';
+type Construct = 'info-dict' | 'xmp' | 'annotation' | 'outline' | 'attachment';
 
 interface Field {
   construct: Construct;
@@ -127,7 +127,11 @@ function collectFields(input: PdfMetadataInput): Field[] {
   for (const [key, value] of Object.entries(input.info)) {
     if (STRUCTURAL_INFO_KEYS.has(key)) continue;
     if (key === 'Custom' && value && typeof value === 'object') {
-      for (const [ck, cv] of Object.entries(value)) {
+      // pdf.js hands non-standard Info keys over as a Map (docInfo.Custom = new Map()); plain objects are
+      // accepted too (JSON round trips, tests).
+      const entries: Iterable<[unknown, unknown]> =
+        value instanceof Map ? value.entries() : Object.entries(value);
+      for (const [ck, cv] of entries) {
         const text = stringValue(cv);
         if (text)
           fields.push({ construct: 'info-dict', field: `Custom.${ck}`, text, location: meta });
@@ -140,6 +144,22 @@ function collectFields(input: PdfMetadataInput): Field[] {
   if (input.xmp) {
     for (const f of xmpFields(input.xmp)) fields.push({ construct: 'xmp', ...f, location: meta });
   }
+  for (const title of input.outline ?? []) {
+    fields.push({ construct: 'outline', field: 'Title', text: title, location: meta });
+  }
+  for (const att of input.attachments ?? []) {
+    const name = att.name ?? '';
+    if (att.description) {
+      fields.push({
+        construct: 'attachment',
+        field: `${name}#Desc`,
+        text: att.description,
+        location: meta,
+      });
+    }
+    if (att.text)
+      fields.push({ construct: 'attachment', field: name, text: att.text, location: meta });
+  }
   for (const a of input.annotations) {
     const location: Location = { page: a.page, part: 'annotation' };
     if (a.rect) location.rect = a.rect;
@@ -150,7 +170,8 @@ function collectFields(input: PdfMetadataInput): Field[] {
 
 /**
  * Text that a PDF carries outside the visible page: info dictionary (Title, Subject, Keywords, Author, Creator,
- * Producer, custom keys), XMP packet text nodes, and annotation /Contents. Each non-empty field becomes a finding
+ * Producer, custom keys — pdf.js passes those as a Map), XMP packet text nodes, outline (bookmark) titles,
+ * embedded-file names, descriptions and text bodies, and annotation /Contents. Each non-empty field becomes a finding
  * ('metadata' or 'annotation', hiddenness 'possible') ONLY when it has phrase hits or invisible characters, or is
  * longer than 200 characters; ordinary titles/authors are not findings.
  *

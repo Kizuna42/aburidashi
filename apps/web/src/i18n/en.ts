@@ -1,4 +1,8 @@
+import { DEFAULT_SETTINGS } from '@aburidashi/core/types';
 import type { Dict } from './types';
+
+/** Pages that get the differential render; copy follows the engine's setting instead of repeating it. */
+const PAGES = DEFAULT_SETTINGS.maxPerceptionPages;
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -28,13 +32,14 @@ export const en: Dict = {
   },
   network: {
     badge: 'External requests',
-    badgeLabel: (n) => `${plural(n, 'external request', 'external requests')}. Show details`,
+    badgeLabel: (n) =>
+      `${plural(n, 'external request', 'external requests')} from this page. Show details`,
     title: 'Network log',
     external: 'External requests',
     sameOrigin: 'Requests to this site',
     requests: (n) => plural(n, 'request', 'requests'),
     explain:
-      'Counted from the browser’s Resource Timing log — every request this page has made. **Your files are never sent anywhere.**',
+      'Counted from the browser’s Resource Timing log of this page. Requests from the sandboxed frame that renders an HTML file and from background workers are not in that log; the Content Security Policy lets them reach only this site. **Your files are never sent anywhere.**',
     sameOriginNote: 'The app itself, the PDF engine and the bundled samples.',
     externalUrls: 'External destinations',
     unavailable: 'This browser cannot measure network activity.',
@@ -118,6 +123,8 @@ export const en: Dict = {
     queued: 'Queued',
     scanningOf: (name) => `Scanning ${name}`,
     errorTitle: 'Could not scan this file',
+    errorShort: 'Scan failed',
+    technicalDetail: 'Technical details',
     selectFile: 'Choose a file from the list.',
     findingsCount: (n) => plural(n, 'finding', 'findings'),
   },
@@ -192,6 +199,17 @@ export const en: Dict = {
     verdictCritical: 'Hidden instructions aimed at AI were found.',
     verdictFound: 'Text a person cannot see was found.',
     verdictNone: 'No hidden instructions were found.',
+    verdictLimited: 'No hidden instructions were found in the part that was fully checked.',
+    gapPages: (checked, total) =>
+      checked === 0
+        ? `The differential render did not run on any of the ${total} pages. Text covered by a shape, clipped or drawn in the page colour may be missed; only structural checks ran.`
+        : `The differential render covered pages 1–${checked} of ${total}. ${checked + 1 === total ? `Page ${total}` : `Pages ${checked + 1}–${total}`} got structural checks only, so text covered by a shape or clipped there may be missed.`,
+    gapOther: (check, status) => `${check}: ${status.toLowerCase()}`,
+    nextCritical:
+      'Do not hand this file to an AI as it is. Ask the sender about the hidden text, or remove it first: to an AI, hidden instructions look the same as the body text.',
+    nextFound:
+      'Review the hidden text in the findings before handing this file to an AI. If there is no good reason for it, ask the sender.',
+    infoOnly: 'Reference only: every finding is informational.',
     notSafe:
       '**Not finding anything is not proof of safety.** Areas outside the coverage — such as text inside images — were not checked.',
     severityCounts: 'Findings by severity',
@@ -207,6 +225,7 @@ export const en: Dict = {
     countsPhrase: (parts) => parts.join(', '),
     countItem: (label, n) => `${n} ${label.toLowerCase()}`,
     noFindingsPhrase: 'No warnings',
+    partialPhrase: 'No warnings · partly checked',
   },
   findings: {
     title: 'Findings',
@@ -225,6 +244,7 @@ export const en: Dict = {
     less: 'Show less',
     select: 'Show in viewer',
     score: (n) => `risk ${n}`,
+    showRemaining: (n) => `Show ${plural(n, 'more finding', 'more findings')}`,
   },
   aiEye: {
     title: 'The full text, through AI eyes',
@@ -293,7 +313,10 @@ export const en: Dict = {
       explain:
         'Text that leaves not a single pixel on the page when drawn. Whatever the cause, no one sees it.',
     },
-    covered: { label: 'Covered', explain: 'Text painted over by a later shape or image.' },
+    covered: {
+      label: 'Covered',
+      explain: 'Text painted over by a later shape, image or opaque element.',
+    },
     'same-color': {
       label: 'Same colour as background',
       explain: 'Text drawn in the background colour — white on white, for example.',
@@ -310,15 +333,17 @@ export const en: Dict = {
     'tiny-font': { label: 'Tiny text', explain: 'Text too small to be read.' },
     'off-page': {
       label: 'Off the page',
-      explain: 'Placed outside the page box: viewers crop it, text extraction keeps it.',
+      explain:
+        'Placed outside the page: PDF text beyond the page box, or a Word shape or text box positioned off the sheet. Viewers do not show it; text extraction keeps it.',
     },
     'hidden-layer': {
       label: 'Hidden layer',
       explain: 'Text in an optional-content layer that is switched off.',
     },
     metadata: {
-      label: 'Metadata',
-      explain: 'Text in document properties — title, subject, XMP and the like.',
+      label: 'Metadata & attributes',
+      explain:
+        'Text the page never shows but text extraction keeps: document properties (title, subject, XMP), bookmarks, image alt text, link titles, Markdown front matter.',
     },
     annotation: {
       label: 'Annotation',
@@ -409,7 +434,14 @@ export const en: Dict = {
     {
       id: 'docx',
       title: 'Word (DOCX)',
-      items: ['docx-vanish', 'docx-same-color', 'docx-tiny', 'docx-comment'],
+      items: [
+        'docx-vanish',
+        'docx-same-color',
+        'docx-tiny',
+        'docx-comment',
+        'off-page',
+        'metadata',
+      ],
     },
     {
       id: 'web',
@@ -425,6 +457,8 @@ export const en: Dict = {
         'html-nonrendered',
         'md-comment',
         'md-hidden-html',
+        'covered',
+        'metadata',
       ],
     },
   ],
@@ -494,8 +528,26 @@ export const en: Dict = {
       xmp: 'XMP metadata',
       annotation: 'annotation',
       docprops: 'document properties',
+      outline: 'PDF bookmark',
+      attachment: 'PDF attachment',
+      title: '<title> element',
+      'md-attribute': 'Markdown value not rendered',
+      attribute: 'HTML attribute',
+      fallback: 'fallback content',
     },
+    unknownConstruct: 'source construct',
     field: (name) => `field ${name}`,
+    attribute: (name) => `${name} attribute`,
+    fallback: (tag) => `inside <${tag}>`,
+    mdField: {
+      alt: 'image alt text',
+      title: 'link or image title',
+      'front-matter': 'front matter',
+      'fence-info': 'code block info string',
+    },
+    attachment: (name) => `file ${name}`,
+    coveredBy: (selector) => `covered by ${selector}`,
+    coverColor: (hex) => `cover colour ${hex}`,
   },
   location: {
     page: (n) => `page ${n}`,
@@ -509,7 +561,24 @@ export const en: Dict = {
       'word/comments.xml': 'comments',
       'docProps/core.xml': 'document properties',
       'docProps/app.xml': 'document properties',
+      source: 'source',
+      header: 'header',
+      footer: 'footer',
+      footnotes: 'footnotes',
+      endnotes: 'endnotes',
+      settings: 'document settings',
+      docprops: 'document properties',
+      customxml: 'custom XML data',
     },
+  },
+  coverageDetail: {
+    pages: (checked, total) =>
+      checked === 0 ? `none of ${total} pages` : `pages 1–${checked} of ${total}`,
+    comments: (n) => plural(n, 'comment', 'comments'),
+    fields: (n) => plural(n, 'field', 'fields'),
+    paragraphs: (p, parts) =>
+      `${plural(p, 'paragraph', 'paragraphs')} in ${plural(parts, 'part', 'parts')}`,
+    layers: (h, n) => `${h} of ${plural(n, 'layer', 'layers')} hidden`,
   },
   about: {
     title: 'How it works, and why',
@@ -565,7 +634,7 @@ export const en: Dict = {
         title: 'Privacy: everything stays in your browser',
         body: [
           'All analysis runs inside your browser. No file is uploaded and no LLM is called. The site’s Content Security Policy only allows requests to its own origin, so even hostile HTML you inspect cannot phone home.',
-          'The “External requests” counter in the header is the real number of requests the browser has logged. You can confirm it in your developer tools’ network tab — or with flight mode on.',
+          'The “External requests” counter in the header is the number of requests the browser has logged for this page. The sandboxed frame that renders an HTML file and the background workers keep their own logs and are not counted, but the Content Security Policy lets them reach only this site. You can confirm all of it in your developer tools’ network tab — or with flight mode on.',
         ],
       },
       {
@@ -579,7 +648,7 @@ export const en: Dict = {
           'Font glyph remapping that makes the visible shape differ from the extracted text',
           'Text behind partially transparent images, and clipping render modes (4–7), may be reported as “covered” by mistake',
           'Encrypted PDFs, PPTX, XLSX and image files',
-          'PDF pages after page 30 are judged from structure only, without differential rendering',
+          `PDF pages after page ${PAGES} are judged from structure only, without differential rendering`,
         ],
       },
     ],
@@ -620,7 +689,7 @@ export const en: Dict = {
       },
       {
         label: 'Differential rendering (ink)',
-        detail: 'The first 30 pages are rendered twice and each text run’s ink is compared.',
+        detail: `The first ${PAGES} pages are rendered twice and each text run’s ink is compared.`,
         marks: { pdf: 'yes', docx: 'na', html: 'na', md: 'na', txt: 'na' },
       },
       {
@@ -631,8 +700,9 @@ export const en: Dict = {
       },
       {
         label: 'Position (off page / off screen)',
-        detail: 'Outside the page box, outside the viewport, clipped to zero size.',
-        marks: { pdf: 'yes', docx: 'na', html: 'yes', md: 'na', txt: 'na' },
+        detail:
+          'Outside the page box, Word shapes and text boxes placed off the sheet, outside the viewport, clipped to zero size.',
+        marks: { pdf: 'yes', docx: 'part', html: 'yes', md: 'na', txt: 'na' },
       },
       {
         label: 'Comments',
@@ -640,10 +710,10 @@ export const en: Dict = {
         marks: { pdf: 'na', docx: 'yes', html: 'yes', md: 'yes', txt: 'na' },
       },
       {
-        label: 'Metadata & annotations',
+        label: 'Metadata, attributes & annotations',
         detail:
-          'PDF info dictionary, XMP and annotations; Word document properties; HTML <meta>, <template>, <noscript>.',
-        marks: { pdf: 'yes', docx: 'yes', html: 'yes', md: 'na', txt: 'na' },
+          'PDF info dictionary, XMP, bookmarks, attachments and annotations; Word document properties and picture alt text; HTML <meta>, <title>, <template>, <noscript>, attributes and fallback content; Markdown alt text, link titles and front matter.',
+        marks: { pdf: 'yes', docx: 'yes', html: 'yes', md: 'yes', txt: 'na' },
       },
       {
         label: 'Hidden layers',

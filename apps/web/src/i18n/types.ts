@@ -118,6 +118,10 @@ export interface Dict {
     queued: string;
     scanningOf: (name: string) => string;
     errorTitle: string;
+    /** Short status in the file list. */
+    errorShort: string;
+    /** Collapsed raw parser message under a scan error. */
+    technicalDetail: string;
     selectFile: string;
     findingsCount: (n: number) => string;
   };
@@ -172,6 +176,18 @@ export interface Dict {
     verdictCritical: string;
     verdictFound: string;
     verdictNone: string;
+    /** No findings, but some check ran on only part of the file: not the green "none". */
+    verdictLimited: string;
+    /** The differential render covered pages 1..checked of total (checked 0: none of them). */
+    gapPages: (checked: number, total: number) => string;
+    /** Any other partial or skipped check, e.g. "HTML computed style: Partial". */
+    gapOther: (check: string, status: string) => string;
+    /** Next step under the verdict when something critical was found. */
+    nextCritical: string;
+    /** Next step under the verdict when high or medium findings were found. */
+    nextFound: string;
+    /** Under the big number when every finding is info. */
+    infoOnly: string;
     notSafe: Rich;
     severityCounts: string;
     meta: string;
@@ -185,6 +201,8 @@ export interface Dict {
     countsPhrase: (parts: string[]) => string;
     countItem: (label: string, n: number) => string;
     noFindingsPhrase: string;
+    /** File list and announcement: no warnings, but part of the file was only partly checked. */
+    partialPhrase: string;
   };
   findings: {
     title: string;
@@ -204,6 +222,8 @@ export interface Dict {
     less: string;
     select: string;
     score: (n: number) => string;
+    /** A long group shows its first findings; this button shows the rest. */
+    showRemaining: (n: number) => string;
   };
   aiEye: {
     title: string;
@@ -249,13 +269,36 @@ export interface Dict {
     position: (x: string, y: string) => string;
     pageSize: (w: string, h: string) => string;
     codepoints: (list: string, count: string) => string;
+    /** Labels of evidence.metrics.construct ('source' evidence). Unknown constructs fall back to `unknownConstruct`. */
     construct: Record<string, string>;
+    unknownConstruct: string;
+    /** A metadata field name (PDF info key, XMP property, Word property). */
     field: (name: string) => string;
+    /** An attribute name (HTML 'attribute', Markdown 'md-attribute' raw HTML attributes). */
+    attribute: (name: string) => string;
+    /** The container of HTML fallback content: canvas, video, audio, iframe, object … */
+    fallback: (tag: string) => string;
+    /** Named Markdown values ('md-attribute' fields other than raw attributes). */
+    mdField: Record<string, string>;
+    /** An embedded file's name (PDF 'attachment'). */
+    attachment: (name: string) => string;
+    /** HTML 'covered': the element painted over the text, and its background colour. */
+    coveredBy: (selector: string) => string;
+    coverColor: (hex: string) => string;
   };
   location: {
     page: (n: number) => string;
     line: (line: number, column?: number) => string;
+    /** Logical parts and DOCX package parts (exact paths, or the keys header, footer, footnotes, endnotes, settings, docprops, customxml). */
     part: Record<string, string>;
+  };
+  /** Engine coverage details ('pages 1-100 of 131', '3 comments' …) in words. */
+  coverageDetail: {
+    pages: (checked: number, total: number) => string;
+    comments: (n: number) => string;
+    fields: (n: number) => string;
+    paragraphs: (paragraphs: number, parts: number) => string;
+    layers: (hidden: number, total: number) => string;
   };
   about: {
     title: string;

@@ -9,6 +9,8 @@ import { Visible } from '../components/Visible';
 import { scrollBehavior } from './derived';
 
 const SNIPPET_MAX = 220;
+/** A group renders this many cards until asked for the rest, so 800 findings do not become 800 cards at once. */
+export const GROUP_PAGE = 50;
 
 function Snippet({ text }: { text: string }) {
   const t = useT();
@@ -44,7 +46,7 @@ function FindingItem({ f }: { f: Finding }) {
   const tech = t.technique[f.technique];
   const loc = formatLocation(f.location, t);
   const categories = [...new Set<PhraseCategory>(f.phraseHits.map((h) => h.category))];
-  const chips = f.evidence.flatMap((ev) => formatEvidence(ev, t));
+  const chips = f.evidence.flatMap((ev) => formatEvidence(ev, t, f.technique));
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: the header button is the keyboard path; the card click is a mouse convenience
     <li
@@ -114,8 +116,19 @@ function FindingItem({ f }: { f: Finding }) {
   );
 }
 
-function FindingGroup({ s, items }: { s: Severity; items: Finding[] }) {
+function FindingGroup({
+  s,
+  items,
+  all,
+  onShowAll,
+}: {
+  s: Severity;
+  items: Finding[];
+  all: boolean;
+  onShowAll: () => void;
+}) {
   const t = useT();
+  const shown = all ? items : items.slice(0, GROUP_PAGE);
   return (
     <div class={`findings__group findings__group--${s}`}>
       <h3 class="findings__group-title" id={`group-${s}`}>
@@ -126,10 +139,15 @@ function FindingGroup({ s, items }: { s: Severity; items: Finding[] }) {
         {s !== 'info' && <span class="findings__group-hint">{t.severityHint[s]}</span>}
       </h3>
       <ul class="findings__list" aria-labelledby={`group-${s}`}>
-        {items.map((f) => (
+        {shown.map((f) => (
           <FindingItem key={f.id} f={f} />
         ))}
       </ul>
+      {shown.length < items.length && (
+        <button type="button" class="btn btn--ghost btn--small findings__more" onClick={onShowAll}>
+          {t.findings.showRemaining(items.length - shown.length)}
+        </button>
+      )}
     </div>
   );
 }
@@ -141,6 +159,10 @@ function FindingGroup({ s, items }: { s: Severity; items: Finding[] }) {
 export function FindingsList({ findings }: { findings: Finding[] }) {
   const t = useT();
   const showInfo = useSignal(false);
+  const expanded = useSignal<ReadonlySet<Severity>>(new Set());
+  const expand = (s: Severity) => {
+    if (!expanded.value.has(s)) expanded.value = new Set([...expanded.value, s]);
+  };
   const root = useRef<HTMLElement>(null);
   const infoId = useId();
   const groups = SEVERITIES.map((s) => ({
@@ -153,6 +175,8 @@ export function FindingsList({ findings }: { findings: Finding[] }) {
     if (!sel || sel.origin === 'list') return;
     const f = findings.find((x) => x.id === sel.id);
     if (f?.severity === 'info' && !showInfo.value) showInfo.value = true;
+    if (f && findings.filter((x) => x.severity === f.severity).indexOf(f) >= GROUP_PAGE)
+      expand(f.severity);
     requestAnimationFrame(() => {
       root.current
         ?.querySelector(`#finding-${CSS.escape(sel.id)}`)
@@ -172,7 +196,13 @@ export function FindingsList({ findings }: { findings: Finding[] }) {
       {findings.length === 0 && <p class="findings__empty">{t.findings.empty}</p>}
       {info && warnings.length === 0 && <p class="findings__empty">{t.findings.onlyInfo}</p>}
       {warnings.map(({ s, items }) => (
-        <FindingGroup key={s} s={s} items={items} />
+        <FindingGroup
+          key={s}
+          s={s}
+          items={items}
+          all={expanded.value.has(s)}
+          onShowAll={() => expand(s)}
+        />
       ))}
       {info && (
         <div class="findings__info">
@@ -192,7 +222,14 @@ export function FindingsList({ findings }: { findings: Finding[] }) {
             <p class="findings__info-hint">{t.findings.infoHint}</p>
           </div>
           <div id={infoId} class="findings__info-body">
-            {showInfo.value && <FindingGroup s="info" items={info.items} />}
+            {showInfo.value && (
+              <FindingGroup
+                s="info"
+                items={info.items}
+                all={expanded.value.has('info')}
+                onShowAll={() => expand('info')}
+              />
+            )}
           </div>
         </div>
       )}

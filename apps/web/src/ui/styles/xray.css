@@ -166,6 +166,13 @@
   fill: rgb(255 179 71 / 0.24);
 }
 
+/* Enlarged or pulled-in runs sit over other page content: back them so the letters stay legible. */
+.xr-reveal__heat--note {
+  fill: rgb(255 246 230 / 0.96);
+  stroke: rgb(255 179 71 / 0.9);
+  stroke-width: 0.6;
+}
+
 .xr-reveal {
   animation: xr-reveal-in 0.75s var(--ease) both;
   animation-delay: calc(var(--d) + 0.15s);
@@ -333,6 +340,11 @@
 
 .xr-box__pin .sev-glyph {
   color: #fff;
+}
+
+.xr-box--pin-end .xr-box__pin {
+  right: auto;
+  left: calc(100% + 5px);
 }
 
 .xr-boxes--ai .xr-box__pin,

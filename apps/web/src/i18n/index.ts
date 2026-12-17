@@ -4,7 +4,16 @@ import { en } from './en';
 import { ja } from './ja';
 import type { Dict } from './types';
 
-export { formatBytes, formatEvidence, formatLocation, formatNumber, formatPercent } from './format';
+export {
+  formatBytes,
+  formatCoverageDetail,
+  formatEvidence,
+  formatLocation,
+  formatNumber,
+  formatPart,
+  formatPercent,
+  isBodyPart,
+} from './format';
 export type { CoverageMark, Dict, FormatColumn, ProseSection, Rich } from './types';
 
 export const dictionaries: Readonly<Record<Dict['lang'], Dict>> = { ja, en };

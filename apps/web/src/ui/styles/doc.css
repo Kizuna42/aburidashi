@@ -113,6 +113,8 @@
 }
 
 .doc-section__n {
+  flex: none;
+  white-space: nowrap;
   color: var(--reveal);
   font-family: var(--font-mono);
   font-size: 0.85rem;
@@ -169,6 +171,9 @@
 
 /* Tables */
 .table-scroll {
+  /* Positioned so the .sr-only spans (position: absolute) in its cells are clipped by it too;
+     otherwise they escape the scroll box and widen the whole page on narrow screens. */
+  position: relative;
   max-width: 100%;
   overflow-x: auto;
   border: 1px solid var(--rule);
@@ -279,6 +284,7 @@
 }
 
 .sev-table th[scope="row"] {
+  min-width: 11rem;
   font-weight: 650;
 }
 

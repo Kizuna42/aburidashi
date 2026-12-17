@@ -12,18 +12,42 @@ export const CONTENT_SECURITY_POLICY = [
   "font-src 'self' data: blob:",
   "connect-src 'self'",
   "worker-src 'self' blob:",
-  "frame-src 'self' blob: data:",
+  // The HTML sandbox is a srcdoc iframe, which frame-src does not govern; no other frame is ever loaded.
+  "frame-src 'self'",
   "object-src 'none'",
   "base-uri 'none'",
   "form-action 'none'",
   "frame-ancestors 'none'",
 ].join('; ');
 
+/** Powerful features the app never uses, switched off for the page and every frame in it. */
+export const PERMISSIONS_POLICY = [
+  'camera=()',
+  'microphone=()',
+  'geolocation=()',
+  'usb=()',
+  'serial=()',
+  'hid=()',
+  'bluetooth=()',
+  'payment=()',
+  'midi=()',
+  'display-capture=()',
+  'clipboard-read=()',
+  'browsing-topics=()',
+].join(', ');
+
 export const SECURITY_HEADERS = Object.freeze({
   'Content-Security-Policy': CONTENT_SECURITY_POLICY,
   'Referrer-Policy': 'no-referrer',
   'X-Content-Type-Options': 'nosniff',
-  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  'Permissions-Policy': PERMISSIONS_POLICY,
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+  // Ignored over plain http (vite preview); applies on the HTTPS deployment. No includeSubDomains: the
+  // policy must not reach other hosts under the same parent domain.
+  'Strict-Transport-Security': 'max-age=31536000',
+  'X-Frame-Options': 'DENY',
+  'X-DNS-Prefetch-Control': 'off',
 });
 
 /** Vite puts content-hashed bundles under /assets/, so browsers may keep them forever. */

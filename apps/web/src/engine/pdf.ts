@@ -10,6 +10,7 @@ import {
   type PageView,
   type PartialScan,
   type PdfAnnotationText,
+  type PdfAttachmentText,
   type PdfOpsCodes,
   type PdfTextItem,
   type Rect,
@@ -20,11 +21,26 @@ import {
 import type { PageViewport, PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import * as pdfjs from 'pdfjs-dist';
 import type { TextContent, TextItem } from 'pdfjs-dist/types/src/display/api';
+import {
+  type AnnotationData,
+  annotationTexts,
+  appearanceTexts,
+  attachmentText,
+  joinCollapsedItems,
+  MAX_ATTACHMENT_BODIES,
+  type OutlineNode,
+  outlineTitles,
+  scaleFor,
+} from './pdf-helpers';
 
 /** Device pixels per point for pages past maxPerceptionPages (display only). */
 const DISPLAY_SCALE = 1.25;
-/** Canvas area cap: keeps two RGBA buffers of a poster-sized page within mobile memory/canvas limits. */
-const MAX_CANVAS_PIXELS = 12_000_000;
+/**
+ * Pages read at all. Each page costs a render and an operator list even past maxPerceptionPages, so a
+ * tiny file with a huge page tree could otherwise keep the tab busy for hours; later pages are reported
+ * as not scanned in the coverage.
+ */
+export const MAX_PDF_PAGES = 1_000;
 /** Above this area the page images are JPEG instead of PNG. */
 const JPEG_ABOVE_PIXELS = 4_000_000;
 const JPEG_QUALITY = 0.9;
@@ -78,6 +94,7 @@ const OP_CODES: PdfOpsCodes = {
   setFillTransparent: opCode('setFillTransparent'),
   beginAnnotation: opCode('beginAnnotation'),
   endAnnotation: opCode('endAnnotation'),
+  setHScale: opCode('setHScale'),
 };
 
 const TEXT_OPS: ReadonlySet<number> = new Set([
@@ -118,13 +135,6 @@ function toUrl(canvas: HTMLCanvasElement): Promise<string> {
       jpeg ? JPEG_QUALITY : undefined,
     );
   });
-}
-
-function scaleFor(base: PageViewport, wanted: number): number {
-  const area = base.width * base.height * wanted * wanted;
-  return area > MAX_CANVAS_PIXELS
-    ? Math.sqrt(MAX_CANVAS_PIXELS / (base.width * base.height))
-    : wanted;
 }
 
 function applyMatrix(m: Matrix, x: number, y: number): [number, number] {
@@ -178,10 +188,11 @@ function placeItem(item: TextItem, vertical: boolean, viewport: PageViewport): P
     advance = [0, -1];
   } else {
     size = Math.hypot(c, d) || item.height;
-    const un = Math.hypot(a, b) || 1;
+    const un = Math.hypot(a, b);
     const vn = Math.hypot(c, d) || 1;
-    const u: [number, number] = [a / un, b / un];
     const v: [number, number] = [c / vn, d / vn];
+    // Tz 0 collapses the baseline vector; the run still advances perpendicular to the glyphs' up vector.
+    const u: [number, number] = un > 0 ? [a / un, b / un] : [v[1], -v[0]];
     corners = [];
     for (const s of [0, item.width]) {
       for (const t of [-0.25 * size, 0.85 * size])
@@ -234,17 +245,18 @@ async function pageAnnotations(
   page: PDFPageProxy,
   base: PageViewport,
   n: number,
+  opList: { fnArray: ArrayLike<number>; argsArray: ArrayLike<unknown> },
 ): Promise<PdfAnnotationText[]> {
   const out: PdfAnnotationText[] = [];
-  const annotations = (await page.getAnnotations()) as {
-    subtype?: unknown;
-    contentsObj?: { str?: unknown };
-    fieldValue?: unknown;
-    rect?: unknown;
-  }[];
+  // 'any' also returns annotations flagged Hidden/NoView, which extractors read all the same.
+  const annotations = (await page.getAnnotations({ intent: 'any' })) as AnnotationData[];
+  const drawn = appearanceTexts(opList.fnArray, opList.argsArray, {
+    beginAnnotation: OP_CODES.beginAnnotation ?? opCode('beginAnnotation'),
+    endAnnotation: OP_CODES.endAnnotation ?? opCode('endAnnotation'),
+    text: TEXT_OPS,
+  });
   for (const a of annotations) {
     const subtype = typeof a.subtype === 'string' ? a.subtype : 'Annotation';
-    if (subtype === 'Popup') continue;
     let rect: Rect | undefined;
     if (Array.isArray(a.rect) && a.rect.length === 4) {
       const [x1, y1, x2, y2] = a.rect as number[];
@@ -253,13 +265,91 @@ async function pageAnnotations(
         applyMatrix(base.transform, x2 ?? 0, y2 ?? 0),
       ]);
     }
-    const texts = [a.contentsObj?.str, subtype === 'Widget' ? a.fieldValue : undefined];
-    for (const t of texts) {
-      if (typeof t !== 'string' || !t.trim()) continue;
-      out.push(rect ? { page: n, subtype, contents: t, rect } : { page: n, subtype, contents: t });
+    const texts = annotationTexts(a);
+    const ap = typeof a.id === 'string' ? drawn.get(a.id) : undefined;
+    if (ap?.trim()) texts.push({ field: `${subtype} /AP`, text: ap });
+    for (const { field, text } of texts) {
+      out.push(
+        rect
+          ? { page: n, subtype: field, contents: text, rect }
+          : { page: n, subtype: field, contents: text },
+      );
     }
   }
   return out;
+}
+
+interface DocumentExtras {
+  outline: string[];
+  attachments: PdfAttachmentText[];
+  /** Coverage detail of the document-level text beyond the info dictionary and XMP. */
+  detail: string;
+  complete: boolean;
+}
+
+/**
+ * Outline (bookmark) titles and embedded files (name, /Desc, text body), which extractors read although no
+ * page shows them. A part that pdf.js cannot read leaves the metadata check partial instead of failing.
+ */
+async function documentExtras(
+  doc: PDFDocumentProxy,
+  signal?: AbortSignal,
+): Promise<DocumentExtras> {
+  const notes: string[] = [];
+  let complete = true;
+  let outline: string[] = [];
+  try {
+    const read = outlineTitles((await doc.getOutline()) as OutlineNode[] | null);
+    outline = read.titles;
+    notes.push(`outline ${outline.length}${read.truncated ? '+' : ''}`);
+    if (read.truncated) complete = false;
+  } catch {
+    notes.push('outline unreadable');
+    complete = false;
+  }
+  const attachments: PdfAttachmentText[] = [];
+  try {
+    const files = await doc.getAttachments();
+    let bodies = 0;
+    let skipped = 0;
+    for (const [id, spec] of files ?? []) {
+      if (signal?.aborted) throw abortError(signal);
+      const s = spec as { filename?: unknown; rawFilename?: unknown; description?: unknown };
+      const name =
+        typeof s.rawFilename === 'string' && s.rawFilename
+          ? s.rawFilename
+          : typeof s.filename === 'string'
+            ? s.filename
+            : id;
+      const att: PdfAttachmentText = { name };
+      if (typeof s.description === 'string' && s.description.trim()) {
+        att.description = s.description;
+      }
+      if (bodies < MAX_ATTACHMENT_BODIES) {
+        bodies++;
+        try {
+          const body = attachmentText(name, await doc.getAttachmentContent(id));
+          if (body.text) att.text = body.text;
+          if (body.truncated) skipped++;
+        } catch {
+          skipped++;
+        }
+      } else {
+        skipped++;
+      }
+      attachments.push(att);
+    }
+    notes.push(`attachments ${attachments.length}`);
+    if (skipped > 0) {
+      notes.push(`${skipped} attachment bodies not read in full`);
+      complete = false;
+    }
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    notes.push('attachments unreadable');
+    complete = false;
+  }
+  return { outline, attachments, detail: notes.join(', '), complete };
 }
 
 function abortError(signal: AbortSignal): unknown {
@@ -292,6 +382,7 @@ export async function scanPdf(
     data: bytes.slice(),
     cMapUrl: '/pdfjs/cmaps/',
     cMapPacked: true,
+    iccUrl: '/pdfjs/iccs/',
     standardFontDataUrl: '/pdfjs/standard_fonts/',
     wasmUrl: '/pdfjs/wasm/',
     useSystemFonts: false,
@@ -305,6 +396,7 @@ export async function scanPdf(
     const doc = await task.promise;
     const nextId = makeIdFactory('pdf');
     const pages = doc.numPages;
+    const readPages = Math.min(pages, MAX_PDF_PAGES);
     const findings: Finding[] = [];
     const aiText: AiTextSegment[] = [];
     const metas: PageMeta[] = [];
@@ -326,7 +418,7 @@ export async function scanPdf(
     }
 
     let perceived = 0;
-    for (let n = 1; n <= pages; n++) {
+    for (let n = 1; n <= readPages; n++) {
       if (signal?.aborted) throw abortError(signal);
       const page = await doc.getPage(n);
       let a: Surface | null = null;
@@ -377,7 +469,7 @@ export async function scanPdf(
         const pixelsA = a.ctx.getImageData(0, 0, W, H).data;
         const pixelsB = b ? b.ctx.getImageData(0, 0, W, H).data : null;
         const items: PdfTextItem[] = [];
-        for (const raw of content.items) {
+        for (const raw of joinCollapsedItems(content.items)) {
           if (!isTextItem(raw)) continue;
           const vertical = content.styles[raw.fontName]?.vertical === true;
           const placed = placeItem(raw, vertical, viewport);
@@ -429,7 +521,7 @@ export async function scanPdf(
         );
         findings.push(...analysis.findings);
         aiText.push(...analysis.aiText);
-        annotations.push(...(await pageAnnotations(page, base, n)));
+        annotations.push(...(await pageAnnotations(page, base, n, opList)));
 
         const humanImage = await toUrl(a.canvas);
         urls.push(humanImage);
@@ -463,11 +555,14 @@ export async function scanPdf(
 
     const meta = await doc.getMetadata();
     const raw = meta.metadata?.getRaw();
+    const extras = await documentExtras(doc, signal);
     const metaFindings = scanPdfMetadata(
       {
         info: meta.info as Record<string, unknown>,
         xmp: typeof raw === 'string' ? raw : null,
         annotations,
+        outline: extras.outline,
+        attachments: extras.attachments,
       },
       nextId,
     );
@@ -490,9 +585,21 @@ export async function scanPdf(
               status: 'partial',
               detail: `pages 1-${perceived} of ${pages}`,
             },
-      { check: 'pdf-structure', status: 'done' },
-      { check: 'pdf-metadata', status: 'done' },
-      { check: 'pdf-annotations', status: 'done' },
+      readPages === pages
+        ? { check: 'pdf-structure', status: 'done' }
+        : { check: 'pdf-structure', status: 'partial', detail: `pages 1-${readPages} of ${pages}` },
+      {
+        check: 'pdf-metadata',
+        status: extras.complete ? 'done' : 'partial',
+        detail: extras.detail,
+      },
+      readPages === pages
+        ? { check: 'pdf-annotations', status: 'done' }
+        : {
+            check: 'pdf-annotations',
+            status: 'partial',
+            detail: `pages 1-${readPages} of ${pages}`,
+          },
       layersReadable
         ? {
             check: 'pdf-layers',

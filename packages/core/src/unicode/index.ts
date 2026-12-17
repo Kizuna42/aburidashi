@@ -92,6 +92,51 @@ export function scanUnicode(text: string, ctx: UnicodeScanContext): Finding[] {
   return detections.map((d) => toFinding(text, d, ctx, lines));
 }
 
+/** Numeric character references (&#917577; &#xE0049;); HTML also decodes them without the semicolon. */
+const NUMERIC_REF = /&#(?:[xX]([0-9a-fA-F]{1,6})|([0-9]{1,7}));?/g;
+
+/**
+ * scanUnicode over the text with numeric character references decoded, as a browser (HTML) or a CommonMark
+ * renderer (Markdown) does: "&#917577;" is a tag character to every pipeline that reads the rendered text.
+ * Locations point back into the source (offset, length, line, column); Finding.text holds the decoded run.
+ */
+export function scanUnicodeWithRefs(text: string, ctx: UnicodeScanContext): Finding[] {
+  if (!text.includes('&#')) return scanUnicode(text, ctx);
+  let decoded = '';
+  /** Source index of each decoded UTF-16 unit, plus the source length at the end. */
+  const map: number[] = [];
+  let last = 0;
+  const copy = (to: number): void => {
+    for (let i = last; i < to; i++) map.push(i);
+    decoded += text.slice(last, to);
+  };
+  for (const m of text.matchAll(NUMERIC_REF)) {
+    const cp = m[1] !== undefined ? Number.parseInt(m[1], 16) : Number(m[2]);
+    if (!(cp > 0 && cp <= 0x10ffff) || (cp >= 0xd800 && cp <= 0xdfff)) continue;
+    copy(m.index);
+    const ch = String.fromCodePoint(cp);
+    for (let k = 0; k < ch.length; k++) map.push(m.index);
+    decoded += ch;
+    last = m.index + m[0].length;
+  }
+  if (last === 0) return scanUnicode(text, ctx);
+  copy(text.length);
+  map.push(text.length);
+  const base = ctx.baseOffset ?? 0;
+  const lines = ctx.withLineColumn ? new LineIndex(text) : undefined;
+  const found = scanUnicode(decoded, { ...ctx, baseOffset: 0, withLineColumn: false });
+  for (const f of found) {
+    const { offset, length } = f.location;
+    if (offset === undefined || length === undefined) continue;
+    const start = map[offset] ?? text.length;
+    const end = map[offset + length] ?? text.length;
+    f.location.offset = start + base;
+    f.location.length = end - start;
+    if (lines) Object.assign(f.location, lines.at(start));
+  }
+  return found;
+}
+
 function collectRuns(text: string): Run[] {
   const runs: Run[] = [];
   let run: Run | null = null;

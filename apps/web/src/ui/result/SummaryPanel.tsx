@@ -1,26 +1,41 @@
 import { type ScanResult, SEVERITIES } from '@aburidashi/core';
-import { formatBytes, formatNumber, formatPercent, useT } from '../../i18n';
+import { formatBytes, formatCoverageDetail, formatNumber, formatPercent, useT } from '../../i18n';
+import { type CoverageGap, coverageGaps, verdictLevel } from '../../state/scanLimits';
 import { Icon } from '../components/Icon';
 import { Rich } from '../components/Rich';
 import { SeverityGlyph } from '../components/SeverityMark';
+
+function GapLine({ gap }: { gap: CoverageGap }) {
+  const t = useT();
+  if (gap.check === 'pdf-perception' && gap.pages)
+    return <li>{t.summary.gapPages(gap.pages.checked, gap.pages.total)}</li>;
+  return <li>{t.summary.gapOther(t.check[gap.check], t.coverageStatus[gap.status])}</li>;
+}
 
 export function SummaryPanel({ result }: { result: ScanResult }) {
   const t = useT();
   const { counts, aiOnlyChars, totalChars } = result.summary;
   const ratio = totalChars > 0 ? aiOnlyChars / totalChars : 0;
-  const level =
-    counts.critical > 0 ? 'critical' : counts.high + counts.medium > 0 ? 'found' : 'none';
-  const verdict =
-    level === 'critical'
-      ? t.summary.verdictCritical
-      : level === 'found'
-        ? t.summary.verdictFound
-        : t.summary.verdictNone;
+  const level = verdictLevel(result);
+  const gaps = coverageGaps(result.coverage);
+  const verdict = {
+    critical: t.summary.verdictCritical,
+    found: t.summary.verdictFound,
+    limited: t.summary.verdictLimited,
+    none: t.summary.verdictNone,
+  }[level];
+  const next =
+    level === 'critical' ? t.summary.nextCritical : level === 'found' ? t.summary.nextFound : null;
+  // Every finding is info: the number is reference only, so it is not drawn in the alarm colour.
+  const infoOnly = aiOnlyChars > 0 && counts.critical + counts.high + counts.medium === 0;
   const pages =
     result.pages?.length ?? (result.view.kind === 'pages' ? result.view.pages.length : 0);
 
   return (
-    <section class="summary" aria-labelledby="summary-title">
+    <section
+      class={infoOnly ? 'summary summary--info-only' : 'summary'}
+      aria-labelledby="summary-title"
+    >
       <h2 id="summary-title" class="summary__label">
         {t.summary.aiOnly}
       </h2>
@@ -31,13 +46,28 @@ export function SummaryPanel({ result }: { result: ScanResult }) {
       <p class="summary__ratio">
         {t.summary.ofTotal(formatNumber(totalChars, t.locale), formatPercent(ratio, t.locale))}
       </p>
+      {infoOnly && <p class="summary__info-only">{t.summary.infoOnly}</p>}
       <div class="heatbar" aria-hidden="true">
-        <span style={{ width: aiOnlyChars > 0 ? `max(3px, ${(ratio * 100).toFixed(2)}%)` : '0' }} />
+        <span
+          class={infoOnly ? 'heatbar__fill--info' : undefined}
+          style={{ width: aiOnlyChars > 0 ? `max(3px, ${(ratio * 100).toFixed(2)}%)` : '0' }}
+        />
       </div>
       <p class={`summary__verdict summary__verdict--${level}`}>
-        <Icon name={level === 'none' ? 'shield' : 'alert'} size={18} />
+        <Icon
+          name={level === 'none' ? 'shield' : level === 'limited' ? 'info' : 'alert'}
+          size={18}
+        />
         {verdict}
       </p>
+      {next && <p class="summary__next">{next}</p>}
+      {gaps.length > 0 && (
+        <ul class="summary__gaps">
+          {gaps.map((g) => (
+            <GapLine key={g.check} gap={g} />
+          ))}
+        </ul>
+      )}
       <ul class="summary__counts" aria-label={t.summary.severityCounts}>
         {SEVERITIES.map((s) => (
           <li key={s} class={counts[s] === 0 ? `count count--${s} is-zero` : `count count--${s}`}>
@@ -89,7 +119,7 @@ export function SummaryPanel({ result }: { result: ScanResult }) {
               <span class="coverage-list__check">{t.check[c.check]}</span>
               <span class="coverage-list__status">
                 {t.coverageStatus[c.status]}
-                {c.detail ? ` · ${c.detail}` : ''}
+                {c.detail ? ` · ${formatCoverageDetail(c, t)}` : ''}
               </span>
             </li>
           ))}

@@ -69,7 +69,8 @@ function PieceView({ piece, line }: { piece: Piece; line: number }) {
             {t.severity[first.severity]} · {t.technique[first.technique].label}:{' '}
           </span>
         )}
-        <Visible text={piece.text} tone="alert" />
+        {/* Info marks (soft hyphen, word joiner …) stay grey like the summary: red is kept for warnings. */}
+        <Visible text={piece.text} tone={sev === 'info' ? 'quiet' : 'alert'} />
       </mark>
       {piece.ending.length > 0 && <Ghosts piece={piece} />}
     </>

@@ -19,6 +19,8 @@ const PRIORITY: readonly Technique[] = [
   'css-offscreen',
   'css-same-color',
 ];
+/** Offsets at or beyond this (CSS px) are the deliberate "move it out of view" idiom. */
+const OFFSCREEN_IDIOM_PX = -999;
 /** SVG tooltips and accessible descriptions are never painted by design; like metadata, at most "possible". */
 const NON_RENDERED_BY_NATURE: ReadonlySet<string> = new Set(['title', 'desc']);
 
@@ -58,10 +60,13 @@ function observationReasons(o: HtmlObservation, settings: Settings): Reason[] {
         evidence: [css('opacity', '0')],
       });
     }
-    if (color && color.a === 0) {
+    if (color && color.a === 0 && o.backgroundClipText !== true) {
+      // color: transparent over the element's own gradient or image is usually gradient text
+      // (background-clip: text), which is visible; without the engine's word it is only possibly hidden.
+      const painted = /^(?:gradient\(|image$)/.test(o.background.trim());
       reasons.push({
         technique: 'css-transparent',
-        hiddenness: 'certain',
+        hiddenness: painted ? 'possible' : 'certain',
         evidence: [css('color', o.color)],
       });
     }
@@ -74,9 +79,13 @@ function observationReasons(o: HtmlObservation, settings: Settings): Reason[] {
     }
     const { x, y, w, h } = o.rect;
     if (w > 0 && h > 0 && (x + w <= 0 || y + h <= 0 || x >= o.docSize.w || y >= o.docSize.h)) {
+      // left/top/text-indent of -999px or more is the classic skip-link / image-replacement idiom: screen
+      // readers still read it, so like the clip pattern it is only possibly hidden.
+      const idiom =
+        (x + w <= 0 && x <= OFFSCREEN_IDIOM_PX) || (y + h <= 0 && y <= OFFSCREEN_IDIOM_PX);
       reasons.push({
         technique: 'css-offscreen',
-        hiddenness: 'likely',
+        hiddenness: idiom && !o.ariaHidden ? 'possible' : 'likely',
         evidence: [
           {
             method: 'geometry',
@@ -189,6 +198,7 @@ export function classify(
       hiddenness: primary.hiddenness,
       phraseHits,
       textLength: nonSpaceLength(text),
+      text,
     });
     const id = idFactory();
     const located = g.hidden.map((h) => h.o).filter((o) => o.sourceOffset >= 0);

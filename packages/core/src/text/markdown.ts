@@ -441,3 +441,83 @@ class InlineScanner {
     return closes;
   }
 }
+
+/** Text a Markdown renderer keeps out of the visible page, but a model reading the file sees. */
+export interface MdAttribute {
+  /** 'alt' (image), 'title' (link / image / reference definition), 'front-matter', 'fence-info', or an HTML attribute name. */
+  field: string;
+  /** UTF-16 range of the value in the source. */
+  start: number;
+  end: number;
+  value: string;
+}
+
+const IMAGE_ALT = /!\[((?:[^\]\\\n]|\\.){1,2000})\]\(/g;
+const LINK_TITLE =
+  /\]\(\s*(?:<[^>\n]*>|[^\s()]+)\s+(?:"([^"\n]{1,2000})"|'([^'\n]{1,2000})'|\(([^()\n]{1,2000})\))\s*\)/g;
+const REF_TITLE =
+  /^ {0,3}\[(?:[^\]\n]{1,999})\]:[ \t]*\S+[ \t]+(?:"([^"\n]{1,2000})"|'([^'\n]{1,2000})'|\(([^()\n]{1,2000})\))[ \t]*$/gm;
+const FRONT_MATTER = /^(?:\u{FEFF})?---[ \t]*\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/u;
+const HTML_TAG = /<[A-Za-z][A-Za-z0-9-]*(?:\s+[^<>]*?)?\/?>/g;
+const TEXT_ATTRIBUTE =
+  /\s(alt|title|aria-label|aria-description|placeholder|summary|content|label|data-[\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
+const FENCE_LINE = /^ {0,3}(`{3,}|~{3,})[ \t]*([^\r\n]*)$/gm;
+
+/** Fenced code blocks as source ranges, and the info strings of their opening lines. */
+function fences(text: string): { code: [number, number][]; info: MdAttribute[] } {
+  const code: [number, number][] = [];
+  const info: MdAttribute[] = [];
+  let open: { marker: string; start: number } | null = null;
+  for (const m of text.matchAll(FENCE_LINE)) {
+    const marker = m[1] ?? '';
+    const rest = (m[2] ?? '').trim();
+    if (!open) {
+      if (marker.startsWith('`') && rest.includes('`')) continue;
+      open = { marker, start: m.index };
+      if (rest) {
+        const at = m.index + m[0].indexOf(rest);
+        info.push({ field: 'fence-info', start: at, end: at + rest.length, value: rest });
+      }
+    } else if (marker[0] === open.marker[0] && marker.length >= open.marker.length && rest === '') {
+      code.push([open.start, m.index + m[0].length]);
+      open = null;
+    }
+  }
+  if (open) code.push([open.start, text.length]);
+  return { code, info };
+}
+
+/**
+ * Values a Markdown renderer never shows on the page: image alt text, link and reference titles, front
+ * matter, fence info strings and text-bearing attributes of inline HTML (alt, title, aria-label, data-* …).
+ * Fenced code is skipped (it is shown as code). The caller decides which values are worth reporting.
+ */
+export function findMarkdownAttributes(text: string): MdAttribute[] {
+  const out: MdAttribute[] = [];
+  const { code, info } = fences(text);
+  const inCode = (pos: number): boolean => code.some(([s, e]) => pos >= s && pos < e);
+  const add = (field: string, start: number, value: string): void => {
+    if (!value.trim() || inCode(start)) return;
+    out.push({ field, start, end: start + value.length, value });
+  };
+  const fm = FRONT_MATTER.exec(text);
+  if (fm?.[1] !== undefined) add('front-matter', fm[0].indexOf(fm[1]), fm[1]);
+  for (const m of text.matchAll(IMAGE_ALT)) add('alt', m.index + 2, m[1] ?? '');
+  for (const m of text.matchAll(LINK_TITLE)) {
+    const value = m[1] ?? m[2] ?? m[3] ?? '';
+    add('title', m.index + m[0].lastIndexOf(value), value);
+  }
+  for (const m of text.matchAll(REF_TITLE)) {
+    const value = m[1] ?? m[2] ?? m[3] ?? '';
+    add('title', m.index + m[0].lastIndexOf(value), value);
+  }
+  for (const tag of text.matchAll(HTML_TAG)) {
+    for (const a of tag[0].matchAll(TEXT_ATTRIBUTE)) {
+      const value = a[2] ?? a[3] ?? '';
+      const at = tag.index + (a.index ?? 0) + a[0].lastIndexOf(value);
+      add((a[1] ?? '').toLowerCase(), at, value);
+    }
+  }
+  out.push(...info);
+  return out.sort((a, b) => a.start - b.start);
+}

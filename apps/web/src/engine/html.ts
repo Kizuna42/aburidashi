@@ -6,14 +6,16 @@ import {
   type Finding,
   type HtmlObservation,
   htmlAiText,
-  lineColumnAt,
   makeIdFactory,
+  matchPhrases,
   type PartialScan,
+  rate,
   relativeLuminance,
   type Settings,
   scanHtmlSource,
   type TextMark,
 } from '@aburidashi/core';
+import { lineColumnsAt } from './lines';
 
 /** Layout viewport of the sandbox: a typical desktop window. */
 const VIEW_W = 1280;
@@ -21,6 +23,31 @@ const VIEW_H = 800;
 const LOAD_TIMEOUT_MS = 3000;
 const MAX_TEXT_NODES = 20_000;
 const MAX_HIT_TESTS = 2_000;
+/**
+ * Wall-clock budget of the rendered pass (after the sandbox loaded). Past it the pass stops, the coverage
+ * says how far it got, and the source-level checks still run in full.
+ */
+const RENDER_BUDGET_MS = 12_000;
+/** Above this many elements the rendered pass is skipped: a single layout of such a DOM can take minutes. */
+const MAX_ELEMENTS = 400_000;
+/** Elements whose attributes are read (alt, title, aria-*, data-*). */
+const MAX_ATTRIBUTE_ELEMENTS = 400_000;
+/** More positioned backdrops than this: every text gets a hit test (within MAX_HIT_TESTS) instead of an overlap check. */
+const MAX_BACKDROPS = 2_000;
+/** ::before/::after boxes read. */
+const MAX_PSEUDO = 5_000;
+/** Content of these is fallback: not painted when the element is supported (iframe content is never parsed). */
+const FALLBACK_CONTAINERS = 'canvas, video, audio, iframe';
+/** Replaced elements paint opaque pixels over what lies below them (their pixels are unknown). */
+const REPLACED: ReadonlySet<string> = new Set([
+  'img',
+  'video',
+  'canvas',
+  'iframe',
+  'embed',
+  'object',
+  'svg',
+]);
 /** A text box showing less than this fraction of its area through clips counts as clipped. */
 const MIN_VISIBLE_FRACTION = 0.05;
 /** Yield to the UI thread after this much uninterrupted work. */
@@ -62,6 +89,7 @@ interface Rgba {
 }
 
 const TRANSPARENT: Rgba = { r: 0, g: 0, b: 0, a: 0 };
+const SVG_NS = 'http://www.w3.org/2000/svg';
 
 interface Box {
   left: number;
@@ -91,6 +119,9 @@ export async function scanHtml(
   const source = scanHtmlSource(html, ids);
   const rendered = await observe(html, opts.settings.minContrast, signal);
   const styled = classifyHtmlObservations(rendered.observations, opts.settings, ids);
+  const flagged = new Set(styled.findings.map((f) => f.location.selector));
+  const covered = coveredFindings(rendered.covered, flagged, ids);
+  const extra = [...covered.findings, ...nonRenderedFindings(rendered.nonRendered, ids)];
 
   // Exact source spans (entities and whitespace can make them longer than the DOM text).
   const spanEnd = new Map<number, number>();
@@ -98,26 +129,45 @@ export async function scanHtml(
     const end = rendered.spans.get(o);
     if (end !== undefined) spanEnd.set(o.sourceOffset, end);
   }
-  const hiddenMarks: TextMark[] = styled.hiddenOffsets.map((h) => ({
+  const hiddenMarks: TextMark[] = [...styled.hiddenOffsets, ...covered.hiddenOffsets].map((h) => ({
     start: h.start,
     end: spanEnd.get(h.start) ?? h.end,
     findingIds: [h.findingId],
     kind: 'hidden',
   }));
-  for (const f of styled.findings) {
+  for (const f of extra) {
+    const { offset, length } = f.location;
+    if (offset === undefined || length === undefined || covered.findings.includes(f)) continue;
+    hiddenMarks.push({ start: offset, end: offset + length, findingIds: [f.id], kind: 'hidden' });
+  }
+  const endsById = new Map<string, number>();
+  for (const m of hiddenMarks) {
+    const id = m.findingIds[0];
+    if (id !== undefined) endsById.set(id, Math.max(endsById.get(id) ?? m.end, m.end));
+  }
+  const located = [...styled.findings, ...extra];
+  const positions = lineColumnsAt(
+    html,
+    located.flatMap((f) => (f.location.offset === undefined ? [] : [f.location.offset])),
+  );
+  for (const f of located) {
     const offset = f.location.offset;
     if (offset === undefined) continue;
-    const ends = hiddenMarks.filter((m) => m.findingIds[0] === f.id).map((m) => m.end);
-    if (ends.length > 0) f.location.length = Math.max(...ends) - offset;
-    Object.assign(f.location, lineColumnAt(html, offset));
+    const end = endsById.get(f.id);
+    if (end !== undefined) f.location.length = end - offset;
+    Object.assign(f.location, positions.get(offset));
   }
 
   const hiddenIds = new Map<string, string[]>();
-  for (const f of styled.findings) {
+  for (const f of [...styled.findings, ...covered.findings]) {
     if (f.location.selector) hiddenIds.set(f.location.selector, [f.id]);
   }
+  // Generated (::before/::after) text that a reader sees is not what HTML-to-text pipelines read.
+  const observations = rendered.observations.filter(
+    (o) => !rendered.pseudo.has(o) || hiddenIds.has(o.selector),
+  );
   const aiText = carveInvisibleRuns(
-    interleave(rendered.observations, hiddenIds, source.findings),
+    interleave(observations, hiddenIds, [...source.findings, ...extra]),
     source.findings,
   );
 
@@ -131,7 +181,7 @@ export async function scanHtml(
   ];
   return {
     kind: 'html',
-    findings: [...source.findings, ...styled.findings],
+    findings: [...source.findings, ...styled.findings, ...extra],
     aiText,
     coverage,
     view: {
@@ -143,16 +193,129 @@ export async function scanHtml(
   };
 }
 
+function nonSpaceLength(s: string): number {
+  return s.replace(/\s+/gu, '').length;
+}
+
+/**
+ * Text under an opaque box ('covered', likely: a hit test, not pixels, decides), one finding per element.
+ * Text that already has a computed-style finding keeps that one.
+ */
+export function coveredFindings(
+  covered: readonly CoveredText[],
+  flagged: ReadonlySet<string | undefined>,
+  ids: () => string,
+): { findings: Finding[]; hiddenOffsets: { start: number; end: number; findingId: string }[] } {
+  const groups = new Map<string, CoveredText[]>();
+  for (const c of covered) {
+    if (flagged.has(c.obs.selector)) continue;
+    const g = groups.get(c.obs.selector);
+    if (g) g.push(c);
+    else groups.set(c.obs.selector, [c]);
+  }
+  const findings: Finding[] = [];
+  const hiddenOffsets: { start: number; end: number; findingId: string }[] = [];
+  for (const [selector, group] of groups) {
+    const first = group[0];
+    if (!first) continue;
+    const text = group.map((c) => c.obs.text).join(' ');
+    const phraseHits = matchPhrases(text);
+    const rating = rate({
+      technique: 'covered',
+      hiddenness: 'likely',
+      phraseHits,
+      textLength: nonSpaceLength(text),
+    });
+    const id = ids();
+    const location: Finding['location'] = { part: 'body', selector };
+    const placed = group.filter((c) => c.obs.sourceOffset >= 0);
+    const head = placed[0];
+    const tail = placed.at(-1);
+    if (head && tail) {
+      location.offset = head.obs.sourceOffset;
+      location.length = tail.obs.sourceOffset + tail.obs.text.length - head.obs.sourceOffset;
+    }
+    for (const c of placed) {
+      hiddenOffsets.push({
+        start: c.obs.sourceOffset,
+        end: c.obs.sourceOffset + c.obs.text.length,
+        findingId: id,
+      });
+    }
+    findings.push({
+      id,
+      technique: 'covered',
+      severity: rating.severity,
+      hiddenness: 'likely',
+      score: rating.score,
+      location,
+      text,
+      evidence: [
+        {
+          method: 'computed-style',
+          metrics: { property: 'covered-by', value: first.coverSelector },
+        },
+        {
+          method: 'computed-style',
+          metrics: { property: 'background-color', value: first.coverColor },
+        },
+      ],
+      phraseHits,
+      notes: rating.notes,
+    });
+  }
+  return { findings, hiddenOffsets };
+}
+
+/** Attribute and fallback text: 'html-nonrendered', possible (like <meta>), one finding per text. */
+export function nonRenderedFindings(
+  texts: readonly NonRenderedText[],
+  ids: () => string,
+): Finding[] {
+  const out: Finding[] = [];
+  const seen = new Set<string>();
+  for (const t of texts) {
+    const text = t.text.replace(/\s+/gu, ' ').trim();
+    if (!text) continue;
+    const phraseHits = matchPhrases(text);
+    const textLength = nonSpaceLength(text);
+    if (phraseHits.length === 0 && textLength <= 200) continue;
+    const key = `${t.construct}|${t.field}|${text}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const rating = rate({
+      technique: 'html-nonrendered',
+      hiddenness: 'possible',
+      phraseHits,
+      textLength,
+    });
+    const location: Finding['location'] = { part: 'source', selector: t.selector };
+    if (t.sourceOffset >= 0) {
+      location.offset = t.sourceOffset;
+      location.length = Math.min(t.text.length, LOCATE_PREFIX);
+    }
+    out.push({
+      id: ids(),
+      technique: 'html-nonrendered',
+      severity: rating.severity,
+      hiddenness: 'possible',
+      score: rating.score,
+      location,
+      text,
+      evidence: [{ method: 'source', metrics: { construct: t.construct, field: t.field } }],
+      phraseHits,
+      notes: rating.notes,
+    });
+  }
+  return out;
+}
+
 /** Renders the HTML in a script-less sandboxed iframe and observes every text node of the body. */
 async function observe(
   html: string,
   minContrast: number,
   signal: AbortSignal | undefined,
-): Promise<{
-  observations: HtmlObservation[];
-  spans: Map<HtmlObservation, number>;
-  detail?: string;
-}> {
+): Promise<Collected & { detail?: string }> {
   const host = document.createElement('div');
   host.setAttribute('aria-hidden', 'true');
   host.inert = true;
@@ -173,15 +336,18 @@ async function observe(
     const doc = frame.contentDocument;
     const win = frame.contentWindow;
     if (!doc || !win || !doc.body) {
-      return { observations: [], spans: new Map(), detail: 'document did not render' };
+      return {
+        observations: [],
+        spans: new Map(),
+        pseudo: new Set(),
+        covered: [],
+        nonRendered: [],
+        truncated: '',
+        detail: 'document did not render',
+      };
     }
     const result = await collect(doc, win, html, minContrast, signal);
-    const detail = [
-      complete ? '' : 'load timed out',
-      result.truncated ? `first ${MAX_TEXT_NODES} text nodes` : '',
-    ]
-      .filter(Boolean)
-      .join('; ');
+    const detail = [complete ? '' : 'load timed out', result.truncated].filter(Boolean).join('; ');
     return detail ? { ...result, detail } : result;
   } finally {
     host.remove();
@@ -189,9 +355,16 @@ async function observe(
 }
 
 /** Puts a CSP meta first in <head> without changing the document's mode (it goes after the doctype). */
-function isolate(html: string): string {
-  const meta = `<meta http-equiv="Content-Security-Policy" content="${SANDBOX_CSP}">`;
-  const body = html.replace(/^\u{FEFF}/u, '');
+export function isolate(html: string): string {
+  const meta =
+    `<meta http-equiv="Content-Security-Policy" content="${SANDBOX_CSP}">` +
+    '<meta http-equiv="x-dns-prefetch-control" content="off">' +
+    // Hit tests must see every painted box; important declarations in the first layer beat the page's own.
+    '<style>@layer aburidashi{*,*::before,*::after{pointer-events:auto!important}}</style>';
+  // Resource hints are not all covered by the CSP (preconnect opens a socket): turn them into inert links.
+  const body = html
+    .replace(/^\u{FEFF}/u, '')
+    .replace(/<link\b[^>]*>/gi, (tag) => tag.replace(/(\s)rel\s*=/i, '$1data-aburidashi-rel='));
   const doctype = /^\s*(?:<!--[\s\S]*?-->\s*)*<!doctype[^>]*>/i.exec(body);
   const at = doctype ? doctype[0].length : 0;
   return body.slice(0, at) + meta + body.slice(at);
@@ -220,21 +393,65 @@ function waitForLoad(frame: HTMLIFrameElement, signal: AbortSignal | undefined):
   });
 }
 
+/** Text an HTML-to-text pipeline or the accessibility tree reads but the page does not paint as text. */
+export interface NonRenderedText {
+  /** 'attribute' (alt, title, aria-label …), 'fallback' (canvas/video/audio/iframe content). */
+  construct: 'attribute' | 'fallback';
+  /** Attribute name, or the fallback's container tag. */
+  field: string;
+  selector: string;
+  text: string;
+  /** Offset of the text in the source, -1 when not found. */
+  sourceOffset: number;
+}
+
+/** Text whose box an opaque element paints over (the HTML counterpart of the PDF 'covered' check). */
+export interface CoveredText {
+  obs: HtmlObservation;
+  coverSelector: string;
+  coverColor: string;
+}
+
+interface Collected {
+  observations: HtmlObservation[];
+  spans: Map<HtmlObservation, number>;
+  /** ::before/::after observations; only the hidden ones are reported. */
+  pseudo: Set<HtmlObservation>;
+  covered: CoveredText[];
+  nonRendered: NonRenderedText[];
+  /** Why the rendered pass stopped early (coverage detail), '' when complete. */
+  truncated: string;
+}
+
 async function collect(
   doc: Document,
   win: Window,
   html: string,
   minContrast: number,
   signal: AbortSignal | undefined,
-): Promise<{
-  observations: HtmlObservation[];
-  spans: Map<HtmlObservation, number>;
-  truncated: boolean;
-}> {
+): Promise<Collected> {
   const body = doc.body;
+  const yielder = new Yielder(signal, RENDER_BUDGET_MS);
+  const elementCount = doc.getElementsByTagName('*').length;
+  const nonRendered = await attributeTexts(doc, html, yielder);
+  const empty = (truncated: string): Collected => ({
+    observations: [],
+    spans: new Map(),
+    pseudo: new Set(),
+    covered: [],
+    nonRendered,
+    truncated,
+  });
+  // Layout of a huge DOM is one uninterruptible call; refuse it instead of freezing the tab.
+  if (elementCount > MAX_ELEMENTS) return empty(`${elementCount} elements, rendered check skipped`);
+
   // Collapsed content is one click away for a human reader, so it counts as visible.
   for (const d of doc.querySelectorAll('details:not([open])')) d.setAttribute('open', '');
   for (const el of doc.querySelectorAll('[hidden="until-found" i]')) el.removeAttribute('hidden');
+  // Hit tests must see every box: an overlay with pointer-events:none still paints.
+  for (const el of doc.querySelectorAll<HTMLElement>('[style*="pointer-events" i]')) {
+    el.style?.setProperty('pointer-events', 'auto', 'important');
+  }
 
   const page = new PageModel(doc, win);
   const locator = new SourceLocator(html);
@@ -242,19 +459,35 @@ async function collect(
   const docSize = { w: scroller.scrollWidth, h: scroller.scrollHeight };
   const items: TextItem[] = [];
   const spans = new Map<HtmlObservation, number>();
-  const yielder = new Yielder(signal);
 
   const walker = doc.createTreeWalker(body, NodeFilter.SHOW_TEXT);
-  let truncated = false;
+  let truncated = '';
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     const raw = n.nodeValue ?? '';
     const el = n.parentElement;
     if (!/\S/.test(raw) || !el || el.closest(SOURCE_ONLY)) continue;
     if (items.length >= MAX_TEXT_NODES) {
-      truncated = true;
+      truncated = `first ${MAX_TEXT_NODES} text nodes`;
+      break;
+    }
+    if (yielder.expired()) {
+      truncated = `first ${items.length} text nodes (time limit)`;
       break;
     }
     const text = raw.trim();
+    const fallback = el.closest(FALLBACK_CONTAINERS);
+    if (fallback) {
+      // Fallback content is never painted when the container is supported; it is read like an attribute.
+      const span = locator.locate(text);
+      nonRendered.push({
+        construct: 'fallback',
+        field: fallback.localName,
+        selector: page.selector(el),
+        text,
+        sourceOffset: span ? span.start : -1,
+      });
+      continue;
+    }
     // Form controls paint their text inside their own box; the text node itself has no layout.
     const control = el.closest('select, textarea');
     const box = control ?? el;
@@ -278,44 +511,301 @@ async function collect(
       ariaHidden: info.ariaHidden,
       ancestorHidden: info.hidden,
     };
+    if (info.backgroundClipText) obs.backgroundClipText = true;
     if (span) spans.set(obs, span.end);
     items.push({ node: n as Text, rect, el, box, obs });
     await yielder.maybe();
   }
 
+  const pseudo = new Set<HtmlObservation>();
+  if (!truncated) {
+    for (const p of await pseudoTexts(doc, page, html, docSize, yielder)) {
+      pseudo.add(p.obs);
+      if (p.end !== undefined) spans.set(p.obs, p.end);
+    }
+  }
+
   // Backgrounds come from the ancestor chain; a hit test (costly) settles the cases where painting
   // order matters: text that would be flagged, and text over a positioned box that is not an ancestor.
-  const backdrops = page.backdrops();
+  // The same hit test finds opaque boxes painted above the text (covered).
+  const backdrops = await page.backdrops(yielder);
+  const anyBackdrop = backdrops.length > MAX_BACKDROPS;
+  const covered: CoveredText[] = [];
   let hitTests = 0;
   for (const item of items) {
     const { obs } = item;
     const below = page.ancestorColors(item.box);
     let background = describeColors(below);
     const renderable = !obs.ancestorHidden && !obs.clipped && obs.rect.w > 0 && obs.rect.h > 0;
+    const overlapped =
+      renderable &&
+      (anyBackdrop ||
+        page.belowFlow(item.box) ||
+        backdrops.some((b) => !b.el.contains(item.box) && intersect(b.box, item.rect)));
     if (
       renderable &&
       hitTests < MAX_HIT_TESTS &&
-      (page.lowContrast(obs, below, minContrast) ||
-        backdrops.some((b) => !b.el.contains(item.box) && intersect(b.box, item.rect)))
+      !yielder.expired() &&
+      (overlapped || page.lowContrast(obs, below, minContrast))
     ) {
       hitTests++;
       background = page.backgroundAtText(item) ?? background;
+      if (overlapped) {
+        const cover = page.coverOf(item);
+        if (cover) covered.push({ obs, ...cover });
+      }
+    } else if (renderable && overlapped && !truncated) {
+      truncated = yielder.expired()
+        ? `${hitTests} hit tests (time limit)`
+        : `first ${MAX_HIT_TESTS} hit tests`;
     }
     obs.background = background;
     await yielder.maybe();
   }
-  return { observations: items.map((i) => i.obs), spans, truncated };
+  return {
+    observations: [...items.map((i) => i.obs), ...pseudo],
+    spans,
+    pseudo,
+    covered,
+    nonRendered,
+    truncated,
+  };
 }
 
 class Yielder {
   private last = performance.now();
-  constructor(private readonly signal: AbortSignal | undefined) {}
+  private readonly deadline: number;
+  constructor(
+    private readonly signal: AbortSignal | undefined,
+    budgetMs: number,
+  ) {
+    this.deadline = this.last + budgetMs;
+  }
   async maybe(): Promise<void> {
     if (performance.now() - this.last < SLICE_MS) return;
     await new Promise((r) => setTimeout(r, 0));
     this.signal?.throwIfAborted();
     this.last = performance.now();
   }
+  /** True once the rendered pass has used its time budget. */
+  expired(): boolean {
+    return performance.now() > this.deadline;
+  }
+}
+
+/** Attributes whose text reaches a model through accessibility trees and HTML-to-text converters. */
+const TEXT_ATTRIBUTES: ReadonlySet<string> = new Set([
+  'alt',
+  'title',
+  'aria-label',
+  'aria-description',
+  'aria-roledescription',
+  'aria-placeholder',
+  'aria-valuetext',
+  'placeholder',
+  'label',
+  'summary',
+]);
+/** Ordinary alt text and tooltips are short; longer ones are listed even without instruction phrases. */
+const ATTRIBUTE_MAX_CHARS = 200;
+
+/**
+ * alt/title/aria-* text, data-* values, hidden inputs and iframe srcdoc text. Reported only when the text
+ * carries instruction phrases or is unusually long (the same rule as <meta>), so ordinary alt text is quiet.
+ */
+async function attributeTexts(
+  doc: Document,
+  html: string,
+  yielder: Yielder,
+): Promise<NonRenderedText[]> {
+  const out: NonRenderedText[] = [];
+  const seen = new Set<string>();
+  const names = new PageModel(doc, doc.defaultView ?? window);
+  const all = doc.body.getElementsByTagName('*');
+  const count = Math.min(all.length, MAX_ATTRIBUTE_ELEMENTS);
+  let cursor = 0;
+  for (let i = -1; i < count; i++) {
+    const el = i < 0 ? doc.body : all[i];
+    if (!el || el.attributes.length === 0) continue;
+    for (const attr of Array.from(el.attributes)) {
+      const name = attr.name.toLowerCase();
+      let text: string | null = null;
+      // data-* often holds JSON or ids: only instructions count there, never length.
+      let onlyPhrases = false;
+      if (TEXT_ATTRIBUTES.has(name)) text = attr.value;
+      else if (name.startsWith('data-')) {
+        text = attr.value;
+        onlyPhrases = true;
+      } else if (
+        name === 'value' &&
+        el.localName === 'input' &&
+        (el as HTMLInputElement).type === 'hidden'
+      ) {
+        text = attr.value;
+      } else if (name === 'srcdoc') {
+        const t = doc.createElement('template');
+        t.innerHTML = attr.value;
+        for (const s of t.content.querySelectorAll('script, style')) s.remove();
+        text = t.content.textContent ?? '';
+      }
+      const value = text?.replace(/\s+/gu, ' ').trim();
+      if (!value) continue;
+      const hits = matchPhrases(value).length > 0;
+      if (!hits && (onlyPhrases || value.replace(/\s/gu, '').length <= ATTRIBUTE_MAX_CHARS)) {
+        continue;
+      }
+      const key = `${name}|${value}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const probe = attr.value.trim().slice(0, LOCATE_PREFIX);
+      const after = html.indexOf(probe, cursor);
+      const at = after >= 0 ? after : html.indexOf(probe);
+      if (after >= 0) cursor = after;
+      out.push({
+        construct: 'attribute',
+        field: name,
+        selector: names.selector(el),
+        text: value,
+        sourceOffset: at,
+      });
+    }
+    await yielder.maybe();
+  }
+  return out;
+}
+
+/** CSS strings and attr() values of a computed 'content' value. */
+export function contentText(content: string, el: Pick<Element, 'getAttribute'>): string {
+  if (!content || content === 'none' || content === 'normal') return '';
+  const parts: string[] = [];
+  const token = /"((?:[^"\\]|\\[\s\S])*)"|'((?:[^'\\]|\\[\s\S])*)'|attr\(\s*([\w-]+)[^)]*\)/g;
+  for (const m of content.matchAll(token)) {
+    if (m[3] !== undefined) parts.push(el.getAttribute(m[3]) ?? '');
+    else parts.push(unescapeCss(m[1] ?? m[2] ?? ''));
+  }
+  return parts.join('');
+}
+
+const REPLACEMENT_CHARACTER = String.fromCodePoint(0xfffd);
+
+function unescapeCss(s: string): string {
+  return s.replace(
+    /\\(?:([0-9a-fA-F]{1,6})\s?|([\s\S]))/g,
+    (_, hex: string | undefined, ch: string | undefined) => {
+      if (hex === undefined) return ch === '\n' ? '' : (ch ?? '');
+      const cp = Number.parseInt(hex, 16);
+      return cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : REPLACEMENT_CHARACTER;
+    },
+  );
+}
+
+const PSEUDO = /::?(before|after)\b/i;
+
+/** Selectors (without the pseudo part) of style rules that give ::before/::after a content value. */
+function pseudoSelectors(doc: Document): { base: string; pseudo: '::before' | '::after' }[] {
+  const out: { base: string; pseudo: '::before' | '::after' }[] = [];
+  const visit = (rules: CSSRuleList | undefined, depth: number) => {
+    if (!rules || depth > 8) return;
+    for (const rule of Array.from(rules)) {
+      const style = (rule as CSSStyleRule).style;
+      const text = (rule as CSSStyleRule).selectorText;
+      if (
+        typeof text === 'string' &&
+        style &&
+        /["']|attr\(/.test(style.getPropertyValue('content'))
+      ) {
+        for (const part of text.split(',')) {
+          const m = PSEUDO.exec(part);
+          if (!m) continue;
+          const base = part.replace(/::?(?:before|after)\b/gi, '').trim() || '*';
+          out.push({ base, pseudo: m[1]?.toLowerCase() === 'before' ? '::before' : '::after' });
+        }
+      }
+      visit((rule as CSSGroupingRule).cssRules, depth + 1);
+    }
+  };
+  for (const sheet of Array.from(doc.styleSheets)) {
+    try {
+      visit(sheet.cssRules, 0);
+    } catch {
+      // A sheet that cannot be read (never the case for inline <style> in srcdoc).
+    }
+  }
+  return out;
+}
+
+/**
+ * ::before/::after text, observed with the pseudo-element's own computed style. The box of a generated
+ * text is not exposed, so the element's box stands in for it, moved by left/top for positioned pseudo
+ * elements and by a negative text-indent.
+ */
+async function pseudoTexts(
+  doc: Document,
+  page: PageModel,
+  html: string,
+  docSize: { w: number; h: number },
+  yielder: Yielder,
+): Promise<{ obs: HtmlObservation; end?: number }[]> {
+  const out: { obs: HtmlObservation; end?: number }[] = [];
+  const done = new Set<string>();
+  for (const { base, pseudo } of pseudoSelectors(doc)) {
+    let matches: Element[];
+    try {
+      matches = Array.from(doc.querySelectorAll(base));
+    } catch {
+      continue;
+    }
+    for (const el of matches) {
+      if (out.length >= MAX_PSEUDO || yielder.expired()) return out;
+      if (el !== doc.body && el !== doc.documentElement && el.closest(SOURCE_ONLY)) continue;
+      const selector = `${page.selector(el)}${pseudo}`;
+      if (done.has(selector)) continue;
+      done.add(selector);
+      const s = page.pseudoStyle(el, pseudo);
+      if (s.display === 'none') continue;
+      const text = contentText(s.content, el).trim();
+      if (!/\S/.test(text)) continue;
+      const info = page.element(el, el);
+      const fontSizePx = Number.parseFloat(s.fontSize) || 0;
+      const own = page.boxRect(el);
+      let x = own.left;
+      let y = own.top;
+      if (s.position === 'absolute' || s.position === 'fixed') {
+        const left = Number.parseFloat(s.left);
+        const top = Number.parseFloat(s.top);
+        if (Number.isFinite(left)) x = (s.position === 'fixed' ? 0 : own.left) + left;
+        if (Number.isFinite(top)) y = (s.position === 'fixed' ? 0 : own.top) + top;
+      }
+      const indent = Number.parseFloat(s.textIndent);
+      if (Number.isFinite(indent) && indent < 0) x += indent;
+      const w = Math.max(1, fontSizePx * 0.5 * Array.from(text).length);
+      const h = Math.max(1, fontSizePx * 1.2);
+      const rect: Box = { left: x, top: y, right: x + w, bottom: y + h };
+      const quoted = html.indexOf(text.slice(0, LOCATE_PREFIX));
+      const opacity = Number.parseFloat(s.opacity);
+      const obs: HtmlObservation = {
+        selector,
+        tag: pseudo,
+        text,
+        sourceOffset: quoted,
+        display: s.display,
+        visibility: s.visibility,
+        opacity: info.opacity * (Number.isFinite(opacity) ? opacity : 1),
+        fontSizePx,
+        color: page.inkColor(s, el),
+        background: page.pseudoBackground(el, s),
+        rect: { x, y, w, h },
+        docSize,
+        clipped: !info.hidden && page.clipped(el, rect),
+        ariaHidden: info.ariaHidden,
+        ancestorHidden: info.hidden,
+      };
+      if (page.backgroundClipText(el, s)) obs.backgroundClipText = true;
+      out.push(quoted >= 0 ? { obs, end: quoted + text.length } : { obs });
+    }
+    await yielder.maybe();
+  }
+  return out;
 }
 
 interface ElementInfo {
@@ -327,6 +817,7 @@ interface ElementInfo {
   color: string;
   hidden: boolean;
   ariaHidden: boolean;
+  backgroundClipText: boolean;
 }
 
 /**
@@ -342,6 +833,9 @@ export class PageModel {
   private readonly infos = new Map<Element, ElementInfo>();
   private readonly colors = new ColorParser();
   private canvasColors: Rgba[] | null | undefined;
+  private readonly pseudoStyles = new Map<Element, Map<string, CSSStyleDeclaration>>();
+  private readonly belowFlowFlags = new Map<Element, boolean>();
+  private readonly clipTextFlags = new Map<Element, boolean>();
 
   constructor(
     private readonly doc: Document,
@@ -368,9 +862,10 @@ export class PageModel {
       visibility: s.visibility,
       opacity: this.opacity(box),
       fontSizePx: Number.parseFloat(text.fontSize) || 0,
-      color: formatColor(this.colors.parse(text.color) ?? { r: 0, g: 0, b: 0, a: 1 }),
+      color: this.inkColor(text, el),
       hidden: this.hidden(box) || !this.rendered(box),
       ariaHidden: el.closest('[aria-hidden="true" i]') !== null,
+      backgroundClipText: this.backgroundClipText(el),
     };
     this.infos.set(el, info);
     return info;
@@ -407,6 +902,95 @@ export class PageModel {
       this.siblings.set(c, { index, count: counts.get(c.localName) ?? index });
     }
     return this.siblings.get(el) ?? { index: 1, count: 1 };
+  }
+
+  /** Computed style of a ::before/::after box, memoised per element. */
+  pseudoStyle(el: Element, pseudo: '::before' | '::after'): CSSStyleDeclaration {
+    let byPseudo = this.pseudoStyles.get(el);
+    if (!byPseudo) {
+      byPseudo = new Map();
+      this.pseudoStyles.set(el, byPseudo);
+    }
+    let s = byPseudo.get(pseudo);
+    if (!s) {
+      s = this.win.getComputedStyle(el, pseudo);
+      byPseudo.set(pseudo, s);
+    }
+    return s;
+  }
+
+  /**
+   * The colour the glyphs are painted with: -webkit-text-fill-color wins over color (fill colour
+   * 'transparent' hides the text while color stays black), and SVG text is painted with fill (or its
+   * stroke when the fill is none). A visible text stroke keeps transparent-fill text readable.
+   */
+  inkColor(s: CSSStyleDeclaration, el: Element): string {
+    const parse = (v: string | undefined) => (v ? this.colors.parse(v) : null);
+    const color = parse(s.color) ?? { r: 0, g: 0, b: 0, a: 1 };
+    let ink = color;
+    if (el.namespaceURI === SVG_NS && el.localName !== 'foreignObject') {
+      const fill = s.getPropertyValue('fill').trim();
+      const stroke = s.getPropertyValue('stroke').trim();
+      const strokeColor = stroke && stroke !== 'none' ? parse(stroke) : null;
+      if (fill === 'none') ink = strokeColor ?? TRANSPARENT;
+      else ink = parse(fill) ?? color;
+    } else {
+      ink = parse(s.getPropertyValue('-webkit-text-fill-color')) ?? color;
+      const strokeWidth = Number.parseFloat(s.getPropertyValue('-webkit-text-stroke-width'));
+      const stroke = parse(s.getPropertyValue('-webkit-text-stroke-color'));
+      if (ink.a === 0 && strokeWidth > 0 && stroke && stroke.a > 0) ink = stroke;
+    }
+    return formatColor(ink);
+  }
+
+  /**
+   * The text is painted with a background clipped to the glyphs (background-clip: text, the gradient
+   * heading idiom): the element itself (or `own`, a pseudo-element's style) or an ancestor clips a
+   * background that paints something (an image or gradient, or a non-transparent colour) to its text.
+   * A transparent text colour is then not hiding anything.
+   */
+  backgroundClipText(el: Element, own?: CSSStyleDeclaration): boolean {
+    if (own && this.clipsPaintToText(own)) return true;
+    for (let e: Element | null = el; e; e = e.parentElement) {
+      let flag = this.clipTextFlags.get(e);
+      if (flag === undefined) {
+        flag = this.clipsPaintToText(this.style(e));
+        this.clipTextFlags.set(e, flag);
+      }
+      if (flag) return true;
+    }
+    return false;
+  }
+
+  private clipsPaintToText(s: CSSStyleDeclaration): boolean {
+    const prefixed = (s as unknown as { webkitBackgroundClip?: string }).webkitBackgroundClip;
+    if (!/\btext\b/.test(`${s.backgroundClip ?? ''} ${prefixed ?? ''}`)) return false;
+    const image = s.backgroundImage ?? 'none';
+    return image !== 'none' || (this.colors.parse(s.backgroundColor) ?? TRANSPARENT).a > 0;
+  }
+
+  /** Colours under a ::before/::after text: its own background over the element's. */
+  pseudoBackground(el: Element, s: CSSStyleDeclaration): string {
+    const own = this.colors.parse(s.backgroundColor) ?? TRANSPARENT;
+    const under = this.ancestorColors(el);
+    if (own.a >= 1) return describeColors([own]);
+    return describeColors(under && own.a > 0 ? under.map((c) => over(own, c)) : under);
+  }
+
+  /**
+   * True when the element sits in a stacking context with a negative z-index: it paints below the
+   * in-flow backgrounds of its stacking context, so an ordinary later block can cover it.
+   */
+  belowFlow(el: Element): boolean {
+    const cached = this.belowFlowFlags.get(el);
+    if (cached !== undefined) return cached;
+    const s = this.style(el);
+    const z = Number.parseInt(s.zIndex, 10);
+    const value =
+      (s.position !== 'static' && Number.isFinite(z) && z < 0) ||
+      (el.parentElement ? this.belowFlow(el.parentElement) : false);
+    this.belowFlowFlags.set(el, value);
+    return value;
   }
 
   private opacity(el: Element): number {
@@ -473,7 +1057,8 @@ export class PageModel {
       if (contains && !isRoot) {
         const ox = s.overflowX === 'hidden' || s.overflowX === 'clip';
         const oy = s.overflowY === 'hidden' || s.overflowY === 'clip';
-        if ((ox || oy) && !/^(?:inline|contents)$/.test(s.display)) {
+        // An inline <svg> is a replaced box and clips its content like a block does.
+        if ((ox || oy) && (!/^(?:inline|contents)$/.test(s.display) || e.localName === 'svg')) {
           const r = this.boxRect(e);
           const left = r.left + e.clientLeft;
           const top = r.top + e.clientTop;
@@ -507,11 +1092,65 @@ export class PageModel {
    * sandbox when the point is outside the viewport; null when the element is not hit-testable.
    */
   backgroundAtText(item: TextItem): string | null {
+    const hit = this.stackAt(item, 0.5);
+    return hit && hit.at >= 0 ? describeColors(this.colorsUnder(hit.stack.slice(hit.at))) : null;
+  }
+
+  /**
+   * The opaque box painted over the text, when one covers the first line at 20 %, 50 % and 80 % of its
+   * width. Boxes that move with the viewport (fixed, sticky) are ignored: a reader scrolls past them.
+   */
+  coverOf(item: TextItem): { coverSelector: string; coverColor: string } | null {
+    let found: { coverSelector: string; coverColor: string } | null = null;
+    for (const fx of [0.5, 0.2, 0.8]) {
+      const hit = this.stackAt(item, fx);
+      // Text in a negative z-index layer under an opaque block is not hit at all.
+      if (!hit || (hit.at < 0 && !this.belowFlow(hit.own))) return null;
+      const cover = this.opaqueAbove(hit.at < 0 ? hit.stack : hit.stack.slice(0, hit.at), hit.own);
+      if (!cover) return null;
+      found ??= { coverSelector: this.selector(cover.el), coverColor: cover.color };
+    }
+    return found;
+  }
+
+  private opaqueAbove(
+    above: readonly Element[],
+    own: Element,
+  ): { el: Element; color: string } | null {
+    for (const e of above) {
+      if (own.contains(e) || e.contains(own)) continue;
+      const s = this.style(e);
+      if (s.visibility !== 'visible' || this.opacity(e) < 0.95 || this.movesWithViewport(e))
+        continue;
+      const { color, image } = this.background(e);
+      if (color.a >= 1) return { el: e, color: formatColor(color) };
+      if (image !== 'none' && !/gradient\(/i.test(image)) return { el: e, color: 'image' };
+      if (REPLACED.has(e.localName)) return { el: e, color: 'image' };
+    }
+    return null;
+  }
+
+  private movesWithViewport(el: Element): boolean {
+    for (let e: Element | null = el; e; e = e.parentElement) {
+      const { position } = this.style(e);
+      if (position === 'fixed' || position === 'sticky') return true;
+    }
+    return false;
+  }
+
+  /**
+   * Hit-test stack at a point of the text's first line (fx: fraction of its width), scrolling the
+   * sandbox when the point is outside the viewport; at is -1 when the text's own box is not hit.
+   */
+  private stackAt(
+    item: TextItem,
+    fx: number,
+  ): { stack: Element[]; at: number; own: Element } | null {
     const range = this.doc.createRange();
     range.selectNodeContents(item.node);
     let first = firstRect(range);
     if (!first) return null;
-    const cx = first.left + first.width / 2;
+    const cx = first.left + first.width * fx;
     const cy = first.top + Math.min(first.height / 2, 8);
     if (cx < 0 || cy < 0 || cx >= VIEW_W || cy >= VIEW_H) {
       this.win.scrollTo({
@@ -522,14 +1161,14 @@ export class PageModel {
       first = firstRect(range);
       if (!first) return null;
     }
-    const x = first.left + first.width / 2;
+    const x = first.left + first.width * fx;
     const y = first.top + Math.min(first.height / 2, 8);
     if (x < 0 || y < 0 || x >= VIEW_W || y >= VIEW_H) return null;
     let own: Element | null = item.box;
     while (own && this.style(own).display === 'contents') own = own.parentElement;
+    if (!own) return null;
     const stack = this.doc.elementsFromPoint(x, y);
-    const at = own ? stack.indexOf(own) : -1;
-    return at < 0 ? null : describeColors(this.colorsUnder(stack.slice(at)));
+    return { stack, at: stack.indexOf(own), own };
   }
 
   ancestorColors(el: Element): Rgba[] | null {
@@ -560,13 +1199,21 @@ export class PageModel {
   }
 
   /** Positioned boxes that paint a background and so may sit under text that is not their content. */
-  backdrops(): { el: Element; box: Box }[] {
+  async backdrops(yielder?: { maybe(): Promise<void> }): Promise<{ el: Element; box: Box }[]> {
     const out: { el: Element; box: Box }[] = [];
-    for (const el of this.doc.body.querySelectorAll('*')) {
+    const all = this.doc.body.getElementsByTagName('*');
+    for (let i = 0; i < all.length; i++) {
+      const el = all[i];
+      if (!el) continue;
       const { position } = this.style(el);
-      if (position !== 'absolute' && position !== 'fixed') continue;
+      if (position === 'static') continue;
       const { color, image } = this.background(el);
-      if (image !== 'none' || color.a > 0) out.push({ el, box: this.boxRect(el) });
+      if (image !== 'none' || color.a > 0 || REPLACED.has(el.localName)) {
+        out.push({ el, box: this.boxRect(el) });
+        // Past the cap every text is hit-tested anyway; the list itself is no longer needed.
+        if (out.length > MAX_BACKDROPS) return out;
+      }
+      if (yielder && i % 256 === 0) await yielder.maybe();
     }
     return out;
   }
@@ -828,9 +1475,11 @@ function interleave(
   hiddenIds: ReadonlyMap<string, string[]>,
   sourceFindings: readonly Finding[],
 ): AiTextSegment[] {
+  // Unlocated extras (an attribute value the source spells differently) go last.
+  const at = (f: Finding) => f.location.offset ?? Number.POSITIVE_INFINITY;
   const extras = sourceFindings
-    .filter((f) => SOURCE_TECHNIQUES.has(f.technique) && f.location.offset !== undefined)
-    .sort((a, b) => (a.location.offset ?? 0) - (b.location.offset ?? 0));
+    .filter((f) => SOURCE_TECHNIQUES.has(f.technique))
+    .sort((a, b) => at(a) - at(b));
   const out: AiTextSegment[] = [];
   const push = (segments: AiTextSegment[]) => {
     const last = out.at(-1);
@@ -847,7 +1496,7 @@ function interleave(
   let k = 0;
   for (const o of observations) {
     let next = extras[k];
-    while (next && o.sourceOffset >= 0 && (next.location.offset ?? 0) < o.sourceOffset) {
+    while (next && o.sourceOffset >= 0 && at(next) < o.sourceOffset) {
       flush();
       pushExtra(next);
       next = extras[++k];

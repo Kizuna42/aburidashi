@@ -69,3 +69,35 @@ export function customFields(doc: Document | null, part: string): MetaField[] {
   }
   return out;
 }
+
+/** word/settings.xml: document variables (w:docVars/w:docVar w:name w:val), read by macros and some extractors. */
+export function docVarFields(doc: Document | null, part: string): MetaField[] {
+  const root = doc?.documentElement;
+  if (!root) return [];
+  const out: MetaField[] = [];
+  for (const vars of childrenNamed(root, 'w', 'docVars')) {
+    for (const v of childrenNamed(vars, 'w', 'docVar')) {
+      const value = attr(v, 'w', 'val') ?? '';
+      if (value.trim()) out.push({ part, field: `docVar:${attr(v, 'w', 'name') ?? '?'}`, value });
+    }
+  }
+  return out;
+}
+
+/** customXml/item*.xml: text of every leaf element (data bound to content controls, or just stored). */
+export function customXmlFields(doc: Document | null, part: string): MetaField[] {
+  const root = doc?.documentElement;
+  if (!root) return [];
+  const out: MetaField[] = [];
+  const visit = (el: Element): void => {
+    const kids = elements(el);
+    if (kids.length === 0) {
+      const value = el.textContent?.trim() ?? '';
+      if (isProse(value)) out.push({ part, field: `customXml:${el.localName ?? '?'}`, value });
+      return;
+    }
+    for (const k of kids) visit(k);
+  };
+  visit(root);
+  return out;
+}

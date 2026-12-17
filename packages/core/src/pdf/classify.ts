@@ -83,6 +83,9 @@ function operatorEvidence(op: TextOp): Evidence {
     fontSizePt: round(op.fontSizePt),
   };
   if (op.fill) metrics.fill = op.fill;
+  if (op.hScale !== undefined) metrics.hScale = round(op.hScale, 3);
+  if (op.blendMode) metrics.blendMode = op.blendMode;
+  if (op.softMask) metrics.softMask = true;
   return { method: 'operator-state', metrics };
 }
 

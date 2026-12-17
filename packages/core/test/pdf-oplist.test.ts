@@ -25,6 +25,7 @@ const OPS = {
   paintFormXObjectEnd: 75,
   beginAnnotation: 80,
   endAnnotation: 81,
+  setHScale: 35,
 } satisfies Required<PdfOpsCodes>;
 
 /** pdf.js-shaped glyph list: objects with .unicode, numbers for TJ spacing. */
@@ -51,6 +52,46 @@ function walk(
 const show = (text: string): Op => [OPS.showText, [glyphs(text)]];
 
 describe('walkTextOps', () => {
+  it('records horizontal scaling, blend mode and soft mask (pdf-4, pdf-6)', () => {
+    const ops = walk([
+      [OPS.setFont, ['F1', 12]],
+      [OPS.save, null],
+      [OPS.setHScale, [0]],
+      [
+        OPS.setGState,
+        [
+          [
+            ['BM', 'screen'],
+            ['SMask', true],
+          ],
+        ],
+      ],
+      show('hidden'),
+      [OPS.restore, null],
+      show('plain'),
+      [
+        OPS.setGState,
+        [
+          [
+            ['BM', 'source-over'],
+            ['SMask', false],
+          ],
+        ],
+      ],
+      show('reset'),
+    ]);
+    expect(ops[0]).toMatchObject({
+      text: 'hidden',
+      hScale: 0,
+      blendMode: 'screen',
+      softMask: true,
+    });
+    expect(ops[1]).not.toHaveProperty('hScale');
+    expect(ops[1]).not.toHaveProperty('blendMode');
+    expect(ops[1]).not.toHaveProperty('softMask');
+    expect(ops[2]).not.toHaveProperty('blendMode');
+  });
+
   it('reads text and the default state', () => {
     const [op] = walk([[OPS.setFont, ['F1', 12]], show('Hello')]);
     expect(op).toEqual({

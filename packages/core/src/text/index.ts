@@ -10,10 +10,18 @@ import type {
   PartialScan,
   TextMark,
 } from '../types';
-import { scanUnicode, stripInvisible } from '../unicode';
+import { scanUnicode, scanUnicodeWithRefs, stripInvisible } from '../unicode';
 import { classify, isBidiMark, nonSpaceLength } from '../unicode/chars';
 import { LineIndex } from '../unicode/lines';
-import { findMarkdownConstructs, type MdConstruct } from './markdown';
+import {
+  findMarkdownAttributes,
+  findMarkdownConstructs,
+  type MdAttribute,
+  type MdConstruct,
+} from './markdown';
+
+/** Unrendered Markdown values (alt, titles, front matter …) longer than this are reported without phrases. */
+const LONG_ATTRIBUTE = 200;
 
 const PART = 'body';
 
@@ -34,10 +42,23 @@ interface HiddenRange {
 export function scanTextLike(text: string, syntax: 'plain' | 'markdown'): PartialScan {
   const markdown = syntax === 'markdown';
   const idFactory = makeIdFactory(markdown ? 'md' : 'txt');
-  const unicode = scanUnicode(text, { idFactory, part: PART, withLineColumn: true });
+  // Markdown renderers decode numeric character references (&#917577; is a tag character once rendered).
+  const unicode = (markdown ? scanUnicodeWithRefs : scanUnicode)(text, {
+    idFactory,
+    part: PART,
+    withLineColumn: true,
+  });
   const lines = new LineIndex(text);
   const constructs = markdown ? findMarkdownConstructs(text) : [];
   const mdFindings = constructs.map((c) => constructFinding(text, c, idFactory(), lines));
+  if (markdown) {
+    const covered = (a: MdAttribute) => constructs.some((c) => a.start < c.end && a.end > c.start);
+    for (const a of findMarkdownAttributes(text)) {
+      if (covered(a)) continue;
+      const f = attributeFinding(a, idFactory, lines);
+      if (f) mdFindings.push(f);
+    }
+  }
   const findings = [...unicode, ...mdFindings].sort(
     (a, b) => (a.location.offset ?? 0) - (b.location.offset ?? 0),
   );
@@ -105,6 +126,7 @@ function constructFinding(text: string, c: MdConstruct, id: string, lines: LineI
     hiddenness,
     phraseHits,
     textLength: nonSpaceLength(stripInvisible(c.payload)),
+    text: c.payload,
   });
   const evidence: Evidence[] =
     c.kind === 'hidden-html'
@@ -127,6 +149,33 @@ function constructFinding(text: string, c: MdConstruct, id: string, lines: LineI
     location: { part: PART, offset: c.start, length: c.end - c.start, ...lines.at(c.start) },
     text: text.slice(c.start, c.end),
     evidence,
+    phraseHits,
+    notes: rating.notes,
+  };
+}
+
+/**
+ * An unrendered value (alt text, a link title, front matter …) as 'metadata', hiddenness 'possible' — reported
+ * only when it reads as an instruction or is unusually long, so ordinary alt text and titles stay quiet.
+ */
+function attributeFinding(
+  a: MdAttribute,
+  idFactory: () => string,
+  lines: LineIndex,
+): Finding | null {
+  const phraseHits = matchPhrases(a.value);
+  const textLength = nonSpaceLength(stripInvisible(a.value));
+  if (phraseHits.length === 0 && textLength <= LONG_ATTRIBUTE) return null;
+  const rating = rate({ technique: 'metadata', hiddenness: 'possible', phraseHits, textLength });
+  return {
+    id: idFactory(),
+    technique: 'metadata',
+    severity: rating.severity,
+    hiddenness: 'possible',
+    score: rating.score,
+    location: { part: PART, offset: a.start, length: a.end - a.start, ...lines.at(a.start) },
+    text: a.value,
+    evidence: [{ method: 'source', metrics: { construct: 'md-attribute', field: a.field } }],
     phraseHits,
     notes: rating.notes,
   };

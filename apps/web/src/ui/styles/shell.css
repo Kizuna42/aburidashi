@@ -414,4 +414,20 @@
   .site-footer__inner {
     grid-template-columns: 1fr;
   }
+
+  /* Touch targets: at least 40px tall on phones (JA/EN toggle, footer links). */
+  .lang-toggle__btn {
+    min-width: 44px;
+    height: 40px;
+  }
+
+  .site-footer__links {
+    gap: 0 1.25rem;
+  }
+
+  .site-footer .site-footer__links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+  }
 }

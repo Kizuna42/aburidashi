@@ -182,8 +182,32 @@
   line-height: 1.5;
 }
 
+.file-item__status--error,
+.file-item__status--partial {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 0.3rem;
+}
+
+.file-item__status--error .icon,
+.file-item__status--partial .icon {
+  flex: none;
+  margin-top: 0.2em;
+}
+
+.file-item__status--error > span,
+.file-item__status--partial > span {
+  min-width: 0;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
 .file-item__status--error {
   color: var(--sev-critical-ink);
+}
+
+.file-item__status--partial {
+  color: var(--sev-medium-ink);
 }
 
 .file-item__status--busy {
@@ -327,6 +351,48 @@
 
 .summary__verdict--none .icon {
   color: var(--ok);
+}
+
+/* No findings, but part of the file was only partly checked: neutral, not the green all-clear. */
+.summary__verdict--limited {
+  color: var(--ink);
+}
+
+.summary__verdict--limited .icon {
+  color: var(--sev-medium-ink);
+}
+
+.summary__next {
+  margin-top: 0.35rem;
+  color: var(--ink-soft);
+  font-size: 0.84rem;
+  line-height: 1.7;
+}
+
+.summary__gaps {
+  display: grid;
+  gap: 0.3rem;
+  margin-top: 0.45rem;
+  padding: 0.55rem 0.75rem 0.55rem 1.6rem;
+  border: 1px solid color-mix(in oklab, var(--sev-medium) 40%, var(--rule));
+  border-radius: var(--radius);
+  background: var(--sev-medium-bg);
+  color: var(--sev-medium-ink);
+  font-size: 0.8rem;
+  line-height: 1.65;
+}
+
+.summary__info-only {
+  color: var(--ink-muted);
+  font-size: 0.78rem;
+}
+
+.summary--info-only .summary__num {
+  color: var(--ink-soft);
+}
+
+.heatbar .heatbar__fill--info {
+  background: var(--sev-info);
 }
 
 .summary__counts {
@@ -552,6 +618,10 @@
   color: var(--ink-muted);
   font-size: 0.74rem;
   font-weight: 400;
+}
+
+.findings__more {
+  justify-self: start;
 }
 
 .findings__list {
@@ -1027,6 +1097,17 @@
   max-width: 40em;
   color: var(--ink-muted);
   font-size: 0.78rem;
+}
+
+.scan-state__detail summary {
+  cursor: pointer;
+}
+
+.scan-state__detail code {
+  display: block;
+  margin-top: 0.4rem;
+  overflow-wrap: anywhere;
+  text-align: start;
 }
 
 .scan-state__actions {

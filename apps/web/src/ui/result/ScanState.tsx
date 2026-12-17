@@ -3,6 +3,7 @@ import { useT } from '../../i18n';
 import { cancelFile, removeFile, retryFile } from '../../state/scan';
 import type { FileEntry } from '../../state/store';
 import { Icon } from '../components/Icon';
+import { cleanErrorDetail } from './errorDetail';
 
 type Stage = 'read' | 'hash' | 'parse' | 'render' | 'analyze';
 const STAGES: readonly Stage[] = ['read', 'hash', 'parse', 'render', 'analyze'];
@@ -79,15 +80,18 @@ const FINAL = new Set(['unsupported', 'encrypted', 'empty', 'too-large', 'tooLar
 export function ScanErrorView({ entry }: { entry: FileEntry }) {
   const t = useT();
   const code = entry.error?.code ?? 'generic';
+  const detail = entry.error?.detail ? cleanErrorDetail(entry.error.detail) : '';
   return (
     <div class="scan-state scan-state--error" role="alert">
       <Icon name="alert" size={28} />
       <h2 class="scan-state__title">{t.result.errorTitle}</h2>
       <p>{errorMessage(code, t)}</p>
-      {entry.error?.detail && (
-        <p class="scan-state__detail">
-          <code>{entry.error.detail}</code>
-        </p>
+      {detail && (
+        // The parser's own message is English and technical: kept, but folded away under the translated cause.
+        <details class="scan-state__detail">
+          <summary>{t.result.technicalDetail}</summary>
+          <code lang="en">{detail}</code>
+        </details>
       )}
       <div class="scan-state__actions">
         {!FINAL.has(code) && (

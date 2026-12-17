@@ -11,9 +11,14 @@ interface GraphicsState {
   fontSize: number;
   ctm: Matrix;
   tm: Matrix;
+  hScale: number;
+  blendMode: string;
+  softMask: boolean;
 }
 
 const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
+/** pdf.js' canvas name for the Normal / Compatible blend mode. */
+const NORMAL_BLEND = 'source-over';
 /** TJ adjustment (thousandths of an em, negative = move forward) treated as a word gap. */
 const WORD_GAP = -200;
 
@@ -113,6 +118,9 @@ export function optionalContentKey(props: unknown): string | null {
  * in showSpacedText arrays are spacing, ignored; null glyphs = word space ' ').
  * rectFor(index) returns the recorded page-space bbox of an op or null (pdf.js recordedBBoxes).
  *
+ * The ExtGState blend mode ('BM') and soft mask ('SMask') and, when ops.setHScale is given, the horizontal
+ * scaling (Tz) are recorded on each op when they differ from the defaults.
+ *
  * Refinements: a TJ gap of at least 0.2 em becomes a space so words stay apart; the font size is scaled by the
  * text matrix and CTM when ops.transform/setTextMatrix are given; text drawn inside annotation appearance
  * streams (beginAnnotation…endAnnotation) is skipped because it is not part of the page's text content.
@@ -138,6 +146,9 @@ export function walkTextOps(
     fontSize: 0,
     ctm: IDENTITY,
     tm: IDENTITY,
+    hScale: 1,
+    blendMode: NORMAL_BLEND,
+    softMask: false,
   };
   const marked: (string | null)[] = [];
   let annotationDepth = 0;
@@ -179,13 +190,18 @@ export function walkTextOps(
       const entries = args[0];
       if (Array.isArray(entries)) {
         for (const entry of entries) {
-          if (Array.isArray(entry) && entry[0] === 'ca' && typeof entry[1] === 'number') {
-            st.alpha = entry[1];
-          }
+          if (!Array.isArray(entry)) continue;
+          const [key, value] = entry as unknown[];
+          if (key === 'ca' && typeof value === 'number') st.alpha = value;
+          else if (key === 'BM' && typeof value === 'string') st.blendMode = value;
+          else if (key === 'SMask')
+            st.softMask = value === true || (!!value && typeof value === 'object');
         }
       }
     } else if (fn === ops.setTextRenderingMode) {
       if (typeof args[0] === 'number') st.renderMode = args[0];
+    } else if (fn === ops.setHScale) {
+      if (typeof args[0] === 'number' && Number.isFinite(args[0])) st.hScale = args[0] / 100;
     } else if (fn === ops.setFont) {
       if (typeof args[1] === 'number') st.fontSize = args[1];
     } else if (fn === ops.beginMarkedContentProps) {
@@ -209,6 +225,9 @@ export function walkTextOps(
         fontSizePt: Math.abs(st.fontSize) * Math.hypot(trm[2], trm[3]),
         rect: rectFor(i),
       };
+      if (st.hScale !== 1) op.hScale = st.hScale;
+      if (st.blendMode !== NORMAL_BLEND) op.blendMode = st.blendMode;
+      if (st.softMask) op.softMask = true;
       const oc = marked.filter((k): k is string => k !== null);
       if (oc.length > 0) op.ocId = oc.join(' ');
       out.push(op);

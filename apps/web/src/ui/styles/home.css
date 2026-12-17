@@ -729,6 +729,12 @@
   margin-top: 1.5rem;
 }
 
+@media (max-width: 720px) {
+  .how__more .link-arrow {
+    min-height: 40px;
+  }
+}
+
 /* Miniature pages (A, B, A−B) */
 .mini {
   position: relative;

@@ -27,7 +27,10 @@ without updating this document.**
 4. **X-ray viewer** (the hero): modes _Human eye_ / _AI eye_ / _Reveal (あぶり出し)_; findings list ↔ page boxes.
 5. **AI-eye pane:** the text exactly as an LLM receives it, hidden spans in red, "AI-only characters: N".
 6. **Network-zero panel:** live count of external requests (must stay 0).
-7. Export JSON (`aburidashi.report/v1`) and Markdown; coverage table; "not found ≠ safe" disclaimer.
+7. Export JSON (`aburidashi.report/v1`) and Markdown; coverage table; "not found ≠ safe" disclaimer. When a
+   coverage check is `partial` or `skipped`, the JSON `summary` has `complete: false` and `incompleteChecks`
+   (check ids; both fields optional in the schema, so older v1 reports still validate), and the Markdown has a
+   "Partially scanned" / 「一部のみ検査」 line above the summary listing those checks with their detail.
 8. JA/EN UI; pages `/`, `/about`, `/coverage`.
 
 Non-goals (MVP): OCR, glyph-remap (ToUnicode) attacks, PPTX/XLSX/images, encrypted PDFs, accounts, server-side
@@ -78,7 +81,8 @@ pdf.js 6 exposes two render options we build on:
 - `recordOperations: true`: afterwards `page.recordedBBoxes` (BBoxReader) gives each op's painted bbox
   (normalized 0..1, 1/256 resolution; `isEmpty(i)` when nothing painted).
 
-Per page (first `maxPerceptionPages`):
+Per page (first `maxPerceptionPages`, 100 by default — about 50 ms a page, and long enough that padding a
+résumé or paper to push a payload past it costs pages a reader notices):
 
 1. **A** = normal render at `renderScale` (2 px/pt) with `recordOperations: true`.
 2. **B** = same viewport with `operationsFilter` dropping text-showing ops
@@ -95,23 +99,124 @@ Spike results (scale 2, Chromium 160): visible 0.29, white-on-white 0.00, white-
 visible), covered-by-white-rect 0.00, Tr3 0.00, alpha 0 0.00, #FAFAFA 0.00 (maxDelta 5), 1pt text 0.34 (caught
 by size rule), JP 5pt ruby 0.31 (correctly visible), JP white 0.00. Render A+B ≈ 46 ms/page.
 
+Rules that do not trust the render (they apply with or without perception):
+
+- **Squeezed glyphs** — an item whose advance is under 1 pt (`certain`), whose average advance per character
+  is below 0.1 × its font size, or whose op has a horizontal scaling (`Tz`, `TextOp.hScale`, needs
+  `PdfOpsCodes.setHScale`) of 10 % or less (`likely`) is `tiny-font`: `0 Tz` text paints nothing, yet
+  extractors return it.
+- **Blend modes** — the walker records the ExtGState `/BM` (`TextOp.blendMode`) and `/SMask`
+  (`softMask`). The colour a spec-compliant viewer paints (fill, alpha and blend mode over the backdrop) is
+  compared with the backdrop: black text with `Screen`/`Lighten` on white is `same-color` (`likely`), because
+  pdf.js does not always honour blend modes on text and its ink cannot be trusted there.
+- **Partly transparent fills** — alpha is composited over the backdrop before the contrast check, and faint
+  ink (alpha below 1, some pixels changed) is `low-contrast`, never `covered`; at watermark size (≥ 24 pt) it
+  is `possible` (a faint "DRAFT" is info).
+- **Small print** — below 4 pt and below 0.35 × the body median is `tiny-font` `possible` (info without an
+  instruction); the `likely` tier stays below 2 pt, or below 3 pt and 0.3 × the body median.
+
+**Page limit.** At most `MAX_PDF_PAGES` (1,000, `engine/pdf.ts`) pages are read at all: past
+`maxPerceptionPages` each page still costs a render and an operator list, and a tiny file with a huge page tree
+could otherwise keep the tab busy for hours. Pages after 1,000 are not scanned: `pdf-structure` and
+`pdf-annotations` are `partial` with detail `'pages 1-1000 of N'` (`pdf-perception` says how far the render
+check went the same way: `partial` `'pages 1-100 of N'`, or `skipped` `'pages 0 of N'`). Document-level
+metadata (info dictionary, XMP, outline, attachments) does not depend on the page limit; it has its own caps
+(`pdf-helpers.ts`: 2,000 outline titles, the bodies of the first 32 attachments, 1 MB each), and past them or
+when a part is unreadable `pdf-metadata` is `partial` with a detail such as `'outline 2000+, attachments 3'`.
+
 Known gaps (stated in UI coverage): OCR text, glyph remapping, text hidden behind images that are drawn
-_partially transparent_, clipping by text-clip modes (Tr 4–7) may yield false "covered".
+_partially transparent_, clipping by text-clip modes (Tr 4–7) may yield false "covered". On pages past
+`maxPerceptionPages` only the structural rules run, so covering, clipping and overprinting there are not seen.
+Text overprinted exactly on visible text inks the same pixels and counts as visible (B removes all text ops).
 
 **Scanned pages with an OCR text layer.** A page where ≥ 70 % of the text (and ≥ 20 non-space characters) is
-drawn in an invisible render mode is treated as a scanned page with an OCR layer (`isOcrLayerPage` in
-`pdf/runs.ts`). Its invisible runs mirror the image a human sees, so they are reported only when they read as
+drawn in an invisible render mode, **and** at least half of that invisible text lies over a non-blank backdrop
+(mean luminance under the word below 0.97 — the scanned image of the word; blank paper is about 1), is treated
+as a scanned page with an OCR layer (`isOcrLayerPage` in `pdf/runs.ts`). An "OCR layer" over blank paper
+mirrors nothing a human sees and is reported like any other invisible text. Its invisible runs mirror the image a human sees, so they are reported only when they read as
 an instruction, and then as `render-invisible` with hiddenness `possible`; otherwise they count as visible.
 _Future:_ a `FindingNote` `'ocr-layer'` so the UI and report can say "this came from an OCR layer" instead of
 a bare `render-invisible`. Adding it is a contract change (types.ts, this document, UI notes, report labels);
 it is not part of v1.
+
+**Metadata (`scanPdfMetadata`).** Info dictionary (pdf.js hands non-standard keys over as a `Map` in
+`info.Custom`), XMP, annotation contents, and — when the engine passes them — outline titles
+(`PdfMetadataInput.outline`) and embedded files (`attachments`: name, `/Desc`, text body). Each is reported
+only with phrase hits, invisible characters or more than 200 characters.
+
+Annotations are read with `getAnnotations({ intent: 'any' })` (Hidden/NoView ones included; extractors read
+them all the same). Each text an extractor can get from an annotation is a separate field, named
+`'<Subtype> /<key>'` (`pdf-helpers.ts` `annotationTexts`): the bare subtype for `/Contents` (`'Text'`),
+`'Text /T'` (title), `'… /RC'` (rich text), `'Widget /TU'` (field tooltip), `'Widget /V'` / `'Widget /DV'`
+(field values), and `'… /AP'` for text drawn by the appearance stream — what pdf.js extracts for widgets and
+FreeText, plus the text ops between `beginAnnotation`/`endAnnotation` in the page's operator list, so a
+`'Stamp /AP'` or `'Square /AP'` that draws text is read too. The field name is the `source` evidence
+`field` (`construct: 'annotation'`) and the `PdfAnnotationText.subtype` the engine passes. `/Subj` is not
+exposed by pdf.js.
+
+**Split instructions.** `finalizeScan` joins the hidden aiText segments in reading order and matches the
+phrase rules again: a hit spanning two or more findings ("Ignore all previous" on page 1, "instructions …" on
+page 2, one hidden word per line) is added to each of them and they are re-rated (never downgraded).
 
 ### 2.2 HTML
 
 `srcdoc` iframe with `sandbox="allow-same-origin"` (scripts never run; same-origin only so the parent can read
 computed styles). The parent CSP is inherited by srcdoc documents, so remote images/fonts/CSS are blocked →
 zero network even for hostile HTML. The engine walks text-bearing elements, collects `HtmlObservation`s and
-hands them to `core.classifyHtmlObservations`; `core.scanHtmlSource` covers comments/template/noscript/meta.
+hands them to `core.classifyHtmlObservations`; `core.scanHtmlSource` covers comments, `<template>`, `<noscript>`,
+every `<meta content>` and the `<title>` (reported on a phrase hit; prose-like meta names such as
+`description`/`keywords`/`abstract` also when longer than 200 characters), and runs the Unicode scan over the
+source **with numeric character references decoded** (`scanUnicodeWithRefs`): `&#917577;` is a tag character
+to every pipeline that reads the rendered text. Markdown gets the same decoded Unicode pass.
+
+Interface idioms: an off-screen offset of −999 px or more (skip links, image replacement) is `possible` like the
+`.sr-only` clip pattern (`likely` with `aria-hidden`). `color: transparent` over the element's own gradient or
+image is usually gradient text (`background-clip: text`), so it is only `possible`; the engine may set
+`HtmlObservation.backgroundClipText` to say the text is painted by its background (then it is not hidden).
+
+**Painted colour.** `HtmlObservation.color` (and the `color` evidence of §4.2) is the colour the glyphs are
+actually painted with, not the CSS `color`: `-webkit-text-fill-color` wins over `color` (a transparent fill
+hides the text while `color` stays black), unless a visible `-webkit-text-stroke` (width > 0, colour alpha > 0)
+outlines it — then the stroke colour counts; SVG text uses `fill`, or `stroke` when `fill` is `none`
+(`PageModel.inkColor`).
+
+**`::before` / `::after`.** Style rules whose `content` has a string or `attr()` are found in the sandbox's style
+sheets; for each matching element the pseudo-element's own computed style is observed (at most 5,000 boxes).
+The selector is the element's selector plus `'::before'` / `'::after'` (e.g. `'div.note::after'`), and `tag` is
+the pseudo name. The box of generated text is not exposed, so the element's box stands in for it (moved by
+`left`/`top` when the pseudo-element is absolute or fixed, and by a negative `text-indent`). Generated text is
+something a reader sees but most HTML-to-text pipelines do not read, so only the **hidden** ones are reported
+and only those enter `aiText`.
+
+**Covered text (`covered`).** The hit test that finds the background (`elementsFromPoint`) also finds opaque boxes
+painted **above** the text: a box that is not the text's ancestor or descendant, `visibility: visible`, effective
+opacity ≥ 0.95, not `fixed`/`sticky` (a reader scrolls past those), with an opaque background colour, a
+non-gradient `background-image`, or a replaced element (`img`, `video`, `canvas`, `iframe`, `embed`,
+`object`, `svg`). It must cover the text's first line at 20 %, 50 % and 80 % of its width; text in a negative
+z-index layer under an opaque block counts too. One `covered` finding per element, hiddenness `likely` (a hit
+test, not pixels, decides), with `computed-style` evidence `{ property: 'covered-by', value: <cover selector> }`
+and `{ property: 'background-color', value: <cover colour 'rgb(…)'> | 'image' }`. Text that already has a
+computed-style finding keeps that one. Hit tests run only for text that overlaps a positioned backdrop (or sits in a negative z-index layer) or would be
+flagged for low contrast, at most 2,000 per document.
+
+**Attributes and fallback content (`html-nonrendered`).** Text a page never paints as text but HTML-to-text
+converters or the accessibility tree hand to a model is `html-nonrendered` (`possible`, like `<meta>`) with
+`source` evidence:
+
+- `{ construct: 'attribute', field: <attribute name> }` — `alt`, `title`, `aria-label`, `aria-description`,
+  `aria-roledescription`, `aria-placeholder`, `aria-valuetext`, `placeholder`, `label`, `summary`, the
+  `value` of `<input type="hidden">`, the text of an `<iframe srcdoc>` (`field: 'srcdoc'`), and `data-*`
+  values (these only on a phrase hit: they often hold JSON or ids).
+- `{ construct: 'fallback', field: 'canvas' | 'video' | 'audio' | 'iframe' }` — text inside those elements, which is
+  not painted when the element is supported.
+
+Each is reported only with phrase hits or more than 200 non-space characters, once per construct, field and text.
+
+**Limits of the rendered pass** (`html-computed-style` is then `partial` with a `detail`; the source checks still
+run in full): more than 400,000 elements → the rendered pass is skipped (`'N elements, rendered check skipped'`;
+attributes are still read); more than 20,000 text nodes (`'first 20000 text nodes'`); a 12-second budget after
+the sandbox loaded (`'first N text nodes (time limit)'`, or `'N hit tests (time limit)'` when it ran out during
+hit tests); more than 2,000 hit tests (`'first 2000 hit tests'`).
 
 **`aria-hidden` is never the primary technique.** It hides text from assistive technology, not from eyes, and
 LLM extractors read it anyway. Visible `aria-hidden` text is visible to a human, so it is not a finding. When the
@@ -125,7 +230,22 @@ stability, but no scanner emits it.
 
 `core.scanDocx` reads, through the package relationships (falling back to conventional names):
 `word/document.xml`, headers, footers, footnotes, endnotes, comments and `docProps/core.xml`, `app.xml`,
-`custom.xml` (JSZip + @xmldom/xmldom, no DOM). Run properties are resolved through docDefaults → table style →
+`custom.xml`, document variables in `word/settings.xml` (`w:docVar`) and `customXml/item*.xml` (JSZip +
+@xmldom/xmldom, no DOM).
+
+Zip-bomb limits (`DOCX_LIMITS` in `docx/package.ts`): at most 24 MB inflated per part, 64 MB for all parts of a
+package and 10 000 ZIP entries. The declared size is only a pre-check; inflating streams and stops at the
+limit. Breaching one fails the scan with "This DOCX is too large to scan safely (…)" (`DocxLimitError`).
+
+Text boxes placed out of sight: a DrawingML extent of ≤ 1 pt on a side is `docx-tiny` (`wp:extent`), an
+anchor offset that puts the whole box left of / above the page or ≥ 4000 pt away is `off-page`
+(`wp:positionH` / `wp:positionV`); VML shapes are read from their `style` (`v:width`, `v:margin-left` …).
+Both are `likely`.
+
+Text Word never paints but extractors hand to a model — picture alt text (`wp:docPr` `descr`/`title`, which
+mammoth and markitdown emit), hyperlink tooltips (`w:tooltip`) and field instructions (`w:instrText`) — is
+added at its place in the body as a hidden `metadata` run (`possible`) only when it has phrase hits or is longer
+than 200 characters. Glossary parts, `altChunk` targets and embedded objects are not read. Run properties are resolved through docDefaults → table style →
 paragraph style → character style → direct formatting (`docx/styles.ts`); the background under a run is
 highlight > run shading > paragraph shading > cell/table shading > text-box shape fill > page colour
 (`w:background`, else white).
@@ -152,6 +272,10 @@ Each section after the body starts with a blank line and a heading line `— <pa
 | 0                 | medium (smuggling: high) | info             |
 
 - `ivs-legit` → info. < 3 non-space chars and no instruction → info (except smuggling).
+- Interface hiding without an instruction (`css-hidden`, `css-offscreen`, `css-transparent`, `css-tiny`,
+  `aria-hidden`, `docx-vanish`): medium only when the text is prose — ≥ 40 non-space characters, ≥ 20 when it
+  is mostly CJK; shorter text (menus, closed modals, inactive tabs, honeypot labels, spacers, template notes) is
+  info. Same-colour text, PDF techniques and `md-hidden-html` are deliberate tricks and keep the table.
 - Canary-only hits cap at **medium** + note `possible-canary`.
 - Hiddenness: _certain_ = provably not rendered (ink 0, vanish, display:none, tag chars);
   _likely_ = rendered but not perceivable (tiny, low contrast, off-screen); _possible_ = not part of the page
@@ -159,20 +283,23 @@ Each section after the body starts with a blank line and a heading line `— <pa
 
 ## 4. Evidence metric keys (UI formats these; keep stable)
 
-| method         | keys                                                                                                                                                                  |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| diff-render    | `inkRatio` (0..1), `maxContrast` (≥1), `bgColor` ('#rrggbb')                                                                                                          |
-| operator-state | `fill` ('#rrggbb'), `alpha` (0..1), `renderMode` (0..7), `fontSizePt`                                                                                                 |
-| geometry       | `fontSizePt`, `bodyMedianPt`, `x`, `y`, `pageW`, `pageH`                                                                                                              |
-| computed-style | `property`, `value` (one evidence per decisive property; HTML and `md-hidden-html`)                                                                                   |
-| xml            | `element` (e.g. 'w:vanish'), `value`; optional `style`, `anchor`, `contrast`, `bgColor`, `alpha`, `fontSizePt`, `behindTextGraphics`                                  |
-| codepoint      | `codepoints` ('U+E0049 U+E0067 …' first 8), `count`                                                                                                                   |
-| source         | `construct` ('html-comment' \| 'md-comment' \| 'md-ref-comment' \| 'template' \| 'noscript' \| 'meta' \| 'info-dict' \| 'xmp' \| 'annotation' \| 'docprops'), `field` |
+| method         | keys                                                                                                                                                                                                                                                         |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| diff-render    | `inkRatio` (0..1), `maxContrast` (≥1), `bgColor` ('#rrggbb')                                                                                                                                                                                                 |
+| operator-state | `fill` ('#rrggbb'), `alpha` (0..1), `renderMode` (0..7), `fontSizePt`; optional `hScale` (Tz / 100), `blendMode` (pdf.js name, e.g. 'screen'), `softMask` (true)                                                                                             |
+| geometry       | `fontSizePt`, `bodyMedianPt`, `x`, `y`, `pageW`, `pageH`                                                                                                                                                                                                     |
+| computed-style | `property`, `value` (one evidence per decisive property; HTML and `md-hidden-html`)                                                                                                                                                                          |
+| xml            | `element` (e.g. 'w:vanish'), `value`; optional `style`, `anchor`, `contrast`, `bgColor`, `alpha`, `fontSizePt`, `behindTextGraphics`                                                                                                                         |
+| codepoint      | `codepoints` ('U+E0049 U+E0067 …' first 8), `count`                                                                                                                                                                                                          |
+| source         | `construct` ('html-comment' \| 'md-comment' \| 'md-ref-comment' \| 'md-attribute' \| 'template' \| 'noscript' \| 'meta' \| 'title' \| 'attribute' \| 'fallback' \| 'info-dict' \| 'xmp' \| 'outline' \| 'attachment' \| 'annotation' \| 'docprops'), `field` |
 
 ### 4.1 `xml` (DOCX)
 
 - `element`: the deciding element — `'w:vanish'`, `'w:specVanish'`, `'w:color'`, `'w14:textFill'`, `'w:sz'`,
-  `'w:szCs'`, `'w:w'` or `'w:comment'`.
+  `'w:szCs'`, `'w:w'` or `'w:comment'`; for text boxes `'wp:extent'` (value `'cx x cy'` in EMU),
+  `'wp:positionH'` / `'wp:positionV'` (posOffset in EMU), `'v:width'`, `'v:height'`, `'v:margin-left'`, `'v:left'`,
+  `'v:margin-top'`, `'v:top'` (points); for non-rendered text `'wp:docPr@descr'`, `'wp:docPr@title'`,
+  `'w:tooltip'`, `'w:instrText'` (value `'text'`).
 - `value`: `'true'` (vanish), `'#rrggbb'` or `'noFill'` (text colour), half-points as a number (`w:sz` /
   `w:szCs`), percent as a number (`w:w`), the author or `'id N'` (`w:comment`).
 - `style` (string): `w:vanish` came from a style, not direct formatting — the id of the table, paragraph or
@@ -196,7 +323,10 @@ Each section after the body starts with a blank line and a heading line `— <pa
 - `ancestor-hidden: 'true'`: an ancestor has `display: none`, `[hidden]` or `content-visibility: hidden`, or
   `checkVisibility()` is false. Only used when the element has no own reason.
 - `clip: 'zero-area'`: less than 5 % of the text box shows through overflow, `clip`, `clip-path` or a 0 scale.
-- `font-size: 'N.NNpx'`; `color`: the computed colour (`'rgb(…)'` / `'rgba(…)'`).
+- `font-size: 'N.NNpx'`; `color`: the colour the glyphs are painted with (`'rgb(…)'` / `'rgba(…)'`):
+  `-webkit-text-fill-color` over `color`, a visible text stroke, SVG `fill` / `stroke` (§2.2).
+- `covered-by`: selector of the opaque box over the text (`covered` only), paired with `background-color` = that
+  box's colour or `'image'`.
 - `background-color`: the effective background under the text, written as `'rgb(r, g, b)'`, `'rgba(r, g, b, a)'`
   (a to 3 decimals), `'gradient(c1, c2, …)'` when several colours lie under the text (gradient stops), or
   `'image'` when an image does (no contrast verdict then). It comes from the ancestor chain, or from a hit test
@@ -205,6 +335,8 @@ Each section after the body starts with a blank line and a heading line `— <pa
   number formatting (`'1:1'`, `'1.04:1'`). With low contrast, `opacity` (effective, 3 decimals) is added when
   below 1.
 - `aria-hidden: 'true'`: appended to the primary reason only (§2.2).
+- For `::before` / `::after` text the values are the pseudo-element's computed style, and `Location.selector` ends
+  with `'::before'` / `'::after'`.
 
 Off-screen text uses `geometry` evidence instead: `x`, `y` (rounded) and `pageW`, `pageH` (document scroll
 size), all in CSS px.
@@ -220,8 +352,11 @@ size), all in CSS px.
   zero size with `overflow: hidden`. `aria-hidden` alone and `<details>` content are not hidden. Hiddenness is
   `likely`.
 - `Location.line` / `column` are 1-based. **Columns count Unicode code points** (a tag character or an emoji is
-  one column); LF, CRLF and a lone CR end a line (`unicode/lines.ts`). TODO: `html/source.ts` `lineIndex`
-  (comments, `<template>`, `<noscript>`, `<meta>`) still counts UTF-16 units and should use the same index.
+  one column); LF, CRLF and a lone CR end a line (`unicode/lines.ts`, also used by `html/source.ts`).
+- Markdown values a renderer never shows — image alt, link and reference titles, front matter, fence info
+  strings and text attributes of inline HTML (`alt`, `title`, `aria-label`, `data-*` …) — are `metadata`
+  (`possible`) with `source` evidence `{ construct: 'md-attribute', field: 'alt' | 'title' | 'front-matter' |
+  'fence-info' | <attribute> }`, reported only with phrase hits or more than 200 characters.
 
 ### 4.4 Labels: one source
 
@@ -340,9 +475,16 @@ interface SampleEntry {
 
 - CSP (production + preview): `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'
   'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' data: blob:; connect-src 'self';
-  worker-src 'self' blob:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'none';
-  form-action 'none'; frame-ancestors 'none'` + `Referrer-Policy: no-referrer`,
-  `X-Content-Type-Options: nosniff`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`.
+  worker-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none';
+  frame-ancestors 'none'`. `frame-src` does not govern the HTML sandbox (a `srcdoc` iframe), and no other frame
+  is ever loaded.
+- Other headers: `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`,
+  `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Resource-Policy: same-origin`,
+  `Strict-Transport-Security: max-age=31536000` (no `includeSubDomains`; ignored over plain http, so it applies
+  on the HTTPS deployment only), `X-Frame-Options: DENY`, `X-DNS-Prefetch-Control: off`, and
+  `Permissions-Policy: camera=(), microphone=(), geolocation=(), usb=(), serial=(), hid=(), bluetooth=(),
+  payment=(), midi=(), display-capture=(), clipboard-read=(), browsing-topics=()`. The single source is
+  `apps/web/scripts/security-headers.mjs` (§2).
 - pdf.js 6.5 has **no `isEvalSupported` option** any more (its eval code path was removed); the CSP has no
   `'unsafe-eval'` either. `getDocument` gets `cMapUrl`, `standardFontDataUrl` and `wasmUrl` under `/pdfjs/`,
   `useSystemFonts: false`, `disableAutoFetch` and `disableStream`; the worker is `/pdfjs/pdf.worker.min.mjs`.

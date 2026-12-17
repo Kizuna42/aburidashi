@@ -1,4 +1,4 @@
-import type { Finding, PageTextItem, PageView } from '@aburidashi/core';
+import type { Finding, PageTextItem, PageView, Rect } from '@aburidashi/core';
 import { useSignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
@@ -7,10 +7,60 @@ import { mode, revealRun, selectFinding, selection, setMode, zoom } from '../../
 import { SeverityGlyph } from '../components/SeverityMark';
 import { visibleOnly } from '../text/invisible';
 import { findingMap, scrollBehavior } from './derived';
-import { clampRect, estimateEm, layoutRun, pct } from './geometry';
+import {
+  clampRect,
+  estimateEm,
+  layoutHiddenRuns,
+  layoutRun,
+  pct,
+  type RunLayout,
+  runBounds,
+  unionRect,
+} from './geometry';
 
-/** Hidden 1-pt text is redrawn at 6.5 pt; off-page text at no more than 12 pt. */
-const RUN_OPTS = { minPt: 6.5, maxOffPagePt: 12, enlarge: true };
+/** Hidden 1-pt text is redrawn at 9 pt so it can be read at fit width; off-page text at no more than 12 pt. */
+const RUN_OPTS = { minPt: 9, maxOffPagePt: 12, enlarge: true };
+/** Boxes this close to the left edge put their pin on the right, where the sheet does not clip it. */
+const PIN_ROOM_PT = 26;
+
+/** Hidden runs of a page laid out once, so the reveal ink, the AI-eye text and the boxes agree. */
+function hiddenLayouts(page: PageView): Map<number, RunLayout> {
+  const runs = page.items.map((item) => ({
+    text: visibleOnly(item.str).trim(),
+    rect: item.rect,
+    hidden: item.hidden,
+  }));
+  return layoutHiddenRuns(runs, page.widthPt, page.heightPt, RUN_OPTS);
+}
+
+interface Extent {
+  rect: Rect;
+  /** Every run of the finding was redrawn away from its own rect, so the box follows the runs alone. */
+  pulled: boolean;
+}
+
+/**
+ * Where each finding's redrawn text sits. Enlarged and pulled-in runs are bigger than (or away from) the
+ * finding's own rect; the box grows to hold them so its frame and pin never sit on top of the letters.
+ */
+function runExtents(page: PageView, layouts: ReadonlyMap<number, RunLayout>): Map<string, Extent> {
+  const out = new Map<string, Extent>();
+  page.items.forEach((item, i) => {
+    const l = layouts.get(i);
+    if (!l || l.exact || item.findingIds.length === 0) return;
+    const b = runBounds(l, visibleOnly(item.str).trim());
+    for (const id of item.findingIds) {
+      const prev = out.get(id);
+      out.set(
+        id,
+        prev
+          ? { rect: unionRect(prev.rect, b), pulled: prev.pulled && l.pulled }
+          : { rect: b, pulled: l.pulled },
+      );
+    }
+  });
+  return out;
+}
 const SWEEP_S = 1.2;
 
 function zoomWidth(widthPt: number): string | undefined {
@@ -26,10 +76,20 @@ function snippet(text: string, max = 80): string {
 
 interface TextRun {
   key: string;
+  /** Index into page.items (the key of the hidden-run layouts). */
+  index: number;
   item: PageTextItem;
 }
 
-function RevealText({ page, runs }: { page: PageView; runs: TextRun[] }) {
+function RevealText({
+  page,
+  runs,
+  layouts,
+}: {
+  page: PageView;
+  runs: TextRun[];
+  layouts: ReadonlyMap<number, RunLayout>;
+}) {
   const { widthPt: W, heightPt: H } = page;
   return (
     <svg
@@ -38,15 +98,16 @@ function RevealText({ page, runs }: { page: PageView; runs: TextRun[] }) {
       preserveAspectRatio="none"
       aria-hidden="true"
     >
-      {runs.map(({ key, item }) => {
+      {runs.map(({ key, index, item }) => {
         const text = visibleOnly(item.str).trim();
-        const l = layoutRun(text, item.rect, W, H, RUN_OPTS);
+        const l = layouts.get(index) ?? layoutRun(text, item.rect, W, H, RUN_OPTS);
         const width = l.length ?? estimateEm(text) * l.size;
         const delay = (1 - (l.top + l.size / 2) / H) * SWEEP_S * 0.8;
         return (
           <g key={key} class="xr-reveal" style={{ '--d': `${delay.toFixed(3)}s` }}>
             <rect
-              class="xr-reveal__heat"
+              // Redrawn bigger or pulled onto the page: an opaque note, so page text underneath cannot mix in.
+              class={l.exact ? 'xr-reveal__heat' : 'xr-reveal__heat xr-reveal__heat--note'}
               x={l.x - 1.5}
               y={l.top - l.size * 0.08}
               width={width + 3}
@@ -70,7 +131,7 @@ function RevealText({ page, runs }: { page: PageView; runs: TextRun[] }) {
   );
 }
 
-function AiText({ page }: { page: PageView }) {
+function AiText({ page, layouts }: { page: PageView; layouts: ReadonlyMap<number, RunLayout> }) {
   const { widthPt: W, heightPt: H } = page;
   return (
     <svg
@@ -82,7 +143,9 @@ function AiText({ page }: { page: PageView }) {
       {page.items.map((item, i) => {
         const text = visibleOnly(item.str).trim();
         if (!text) return null;
-        const l = layoutRun(text, item.rect, W, H, { ...RUN_OPTS, enlarge: item.hidden });
+        const l =
+          (item.hidden ? layouts.get(i) : undefined) ??
+          layoutRun(text, item.rect, W, H, { ...RUN_OPTS, enlarge: item.hidden });
         const width = l.length ?? estimateEm(text) * l.size;
         return (
           <g key={i} class={item.hidden ? 'xr-ai xr-ai--hidden' : 'xr-ai'}>
@@ -116,10 +179,12 @@ function Boxes({
   page,
   findings,
   variant,
+  extents,
 }: {
   page: PageView;
   findings: Finding[];
   variant: 'reveal' | 'ai';
+  extents: ReadonlyMap<string, Extent>;
 }) {
   const t = useT();
   const selected = selection.value?.id;
@@ -129,7 +194,15 @@ function Boxes({
       {findings.map((f) => {
         const rect = f.location.rect;
         if (!rect) return null;
-        const r = clampRect(rect, W, H);
+        const own = clampRect(rect, W, H);
+        const ext = extents.get(f.id);
+        // A pulled-in run sits away from its own (off-page or clipped) rect: frame the run, not the edge.
+        const r = ext
+          ? {
+              ...clampRect(ext.pulled ? ext.rect : unionRect(own, ext.rect), W, H),
+              offPage: own.offPage || ext.pulled,
+            }
+          : own;
         const label = t.technique[f.technique].label;
         const isSel = selected === f.id;
         const cls = [
@@ -138,6 +211,7 @@ function Boxes({
           r.offPage ? 'xr-box--off' : '',
           isSel ? 'is-selected' : '',
           r.y < H * 0.04 ? 'xr-box--tag-below' : '',
+          r.x < PIN_ROOM_PT ? 'xr-box--pin-end' : '',
         ]
           .filter(Boolean)
           .join(' ');
@@ -177,9 +251,11 @@ function Page({ page, total, findings }: { page: PageView; total: number; findin
   const positioned = findings.filter((f) => f.location.rect);
   const unpositioned = findings.filter((f) => !f.location.rect);
   const hiddenRuns: TextRun[] = page.items
-    .map((item, i) => ({ key: String(i), item }))
+    .map((item, i) => ({ key: String(i), index: i, item }))
     .filter(({ item }) => item.hidden && visibleOnly(item.str).trim() !== '');
   const src = m === 'ai' ? (page.textlessImage ?? page.humanImage) : page.humanImage;
+  const layouts = m === 'human' ? new Map<number, RunLayout>() : hiddenLayouts(page);
+  const extents = runExtents(page, layouts);
   return (
     <section class="xr-page" data-page={page.page} aria-label={t.xray.pageLabel(page.page)}>
       <p class="xr-page__label" aria-hidden="true">
@@ -201,11 +277,21 @@ function Page({ page, total, findings }: { page: PageView; total: number; findin
           <div class="xr-sweep" key={`sweep-${revealRun.value}`} aria-hidden="true" />
         )}
         {m === 'reveal' && (
-          <RevealText key={`text-${revealRun.value}`} page={page} runs={hiddenRuns} />
+          <RevealText
+            key={`text-${revealRun.value}`}
+            page={page}
+            runs={hiddenRuns}
+            layouts={layouts}
+          />
         )}
-        {m === 'ai' && <AiText page={page} />}
+        {m === 'ai' && <AiText page={page} layouts={layouts} />}
         {m !== 'human' && positioned.length > 0 && (
-          <Boxes page={page} findings={positioned} variant={m === 'ai' ? 'ai' : 'reveal'} />
+          <Boxes
+            page={page}
+            findings={positioned}
+            variant={m === 'ai' ? 'ai' : 'reveal'}
+            extents={extents}
+          />
         )}
       </div>
       {m !== 'human' && unpositioned.length > 0 && (

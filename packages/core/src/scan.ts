@@ -1,8 +1,11 @@
+import { normalizeForMatch, PHRASE_RULES } from './phrases';
+import { rate } from './severity';
 import type {
   AiTextSegment,
   FileMeta,
   Finding,
   PartialScan,
+  PhraseHit,
   ScanResult,
   ScanSummary,
   Severity,
@@ -53,9 +56,85 @@ function compareFindings(a: Finding, b: Finding): number {
   );
 }
 
-/** Sorts findings (severity desc, score desc, page/offset asc) and assembles the ScanResult. */
+const CJK_EDGE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー々〆〤、。「」『』・]/u;
+
+/**
+ * An instruction split across hidden findings ("Ignore all previous" on page 1, "instructions …" on page 2, or
+ * one hidden word per line) reaches the model whole: extractors concatenate the hidden text. The hidden aiText
+ * segments are joined in reading order and matched again; a hit that spans two or more findings is added to
+ * each of them and they are re-rated (never downgraded). Returns new finding objects; the input is unchanged.
+ */
+export function joinSplitInstructions(
+  findings: readonly Finding[],
+  aiText: readonly AiTextSegment[],
+): Finding[] {
+  const byId = new Map(findings.map((f) => [f.id, f]));
+  const pieces: { start: number; end: number; ids: string[] }[] = [];
+  let joined = '';
+  for (const seg of aiText) {
+    if (!seg.hidden || seg.findingIds.length === 0) continue;
+    const norm = normalizeForMatch(seg.text);
+    if (!norm) continue;
+    const gap =
+      joined && !(CJK_EDGE.test(joined.at(-1) ?? '') && CJK_EDGE.test(norm[0] ?? '')) ? ' ' : '';
+    joined += gap;
+    pieces.push({ start: joined.length, end: joined.length + norm.length, ids: seg.findingIds });
+    joined += norm;
+  }
+  if (pieces.length < 2) return [...findings];
+  const added = new Map<string, PhraseHit[]>();
+  for (const rule of PHRASE_RULES) {
+    const m = rule.pattern.exec(joined);
+    if (!m) continue;
+    const from = m.index;
+    const to = m.index + m[0].length;
+    const spanned = pieces.filter((p) => p.start < to && p.end > from);
+    const ids = new Set(spanned.flatMap((p) => p.ids));
+    if (spanned.length < 2 || ids.size < 2) continue;
+    const hit: PhraseHit = {
+      ruleId: rule.id,
+      lang: rule.lang,
+      category: rule.category,
+      match: m[0],
+      index: m.index,
+      weight: rule.weight,
+    };
+    for (const id of ids) {
+      const f = byId.get(id);
+      if (!f || f.phraseHits.some((h) => h.ruleId === rule.id)) continue;
+      added.set(id, [...(added.get(id) ?? []), hit]);
+    }
+  }
+  if (added.size === 0) return [...findings];
+  return findings.map((f) => {
+    const extra = added.get(f.id);
+    if (!extra) return f;
+    const phraseHits = [...f.phraseHits, ...extra];
+    const rating = rate({
+      technique: f.technique,
+      hiddenness: f.hiddenness,
+      phraseHits,
+      textLength: countNonWhitespace(f.decoded ?? f.text),
+      text: f.text,
+    });
+    if (SEVERITY_RANK[rating.severity] <= SEVERITY_RANK[f.severity]) return { ...f, phraseHits };
+    const notes = [...new Set([...f.notes, ...rating.notes])];
+    return {
+      ...f,
+      phraseHits,
+      severity: rating.severity,
+      score: Math.max(f.score, rating.score),
+      notes,
+    };
+  });
+}
+
+/**
+ * Joins instructions split across hidden findings (joinSplitInstructions), sorts findings (severity desc,
+ * score desc, page/offset asc) and assembles the ScanResult.
+ */
 export function finalizeScan(partial: PartialScan, file: FileMeta, durationMs: number): ScanResult {
-  const findings = [...partial.findings].sort(compareFindings);
+  const findings = joinSplitInstructions(partial.findings, partial.aiText).sort(compareFindings);
   return {
     schema: 'aburidashi.scan/v1',
     engine: ENGINE_VERSION,

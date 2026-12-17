@@ -1,7 +1,7 @@
 import { matchPhrases } from '../phrases';
 import { rate } from '../severity';
 import type { AiTextSegment, Finding, Settings, Technique, TextMark } from '../types';
-import { scanUnicode } from '../unicode';
+import { scanUnicodeWithRefs } from '../unicode';
 import { classify } from './classify';
 import { findSourceRegions, lineIndex, type SourceRegion } from './source';
 
@@ -30,9 +30,18 @@ export interface HtmlObservation {
   ariaHidden: boolean;
   /** true when the element or an ancestor has the hidden attribute / display:none etc. */
   ancestorHidden: boolean;
+  /**
+   * The element paints its text with its own background (background-clip: text, as gradient headings do),
+   * so a transparent colour is not hidden. Optional: when absent, transparent text over a gradient or image
+   * background is reported as only possibly hidden.
+   */
+  backgroundClipText?: boolean;
 }
 
-/** Turns observations into findings (css-hidden, css-offscreen, css-transparent, css-tiny, css-same-color, aria-hidden). */
+/**
+ * Turns observations into findings (css-hidden, css-offscreen, css-transparent, css-tiny, css-same-color).
+ * aria-hidden is never a technique of its own: it is appended as evidence to the visual reason (DESIGN §2.2).
+ */
 export function classifyHtmlObservations(
   observations: readonly HtmlObservation[],
   settings: Settings,
@@ -46,11 +55,18 @@ const REGION_TECHNIQUE: Record<SourceRegion['construct'], Technique> = {
   template: 'html-nonrendered',
   noscript: 'html-nonrendered',
   meta: 'metadata',
+  title: 'metadata',
 };
-/** Meta content is ordinary page furniture unless it carries instructions or is suspiciously long. */
+/**
+ * Meta content and the title are ordinary page furniture unless they carry instructions; prose-like meta
+ * (description, keywords …) is also reported when it is suspiciously long.
+ */
 const META_MAX_CHARS = 200;
 
-/** Source-level HTML checks without a DOM: comments, <template>, <noscript>, <meta name=description|keywords>, plus scanUnicode. */
+/**
+ * Source-level HTML checks without a DOM: comments, <template>, <noscript>, <meta content> and <title>, plus
+ * scanUnicode over the source with numeric character references decoded.
+ */
 export function scanHtmlSource(
   html: string,
   idFactory: () => string,
@@ -61,7 +77,11 @@ export function scanHtmlSource(
   for (const region of findSourceRegions(html)) {
     const phraseHits = matchPhrases(region.text);
     const textLength = region.text.replace(/\s+/gu, '').length;
-    if (region.construct === 'meta' && phraseHits.length === 0 && textLength <= META_MAX_CHARS) {
+    if (
+      (region.construct === 'meta' || region.construct === 'title') &&
+      phraseHits.length === 0 &&
+      !(region.prose && textLength > META_MAX_CHARS)
+    ) {
       continue;
     }
     const technique = REGION_TECHNIQUE[region.construct];
@@ -76,7 +96,7 @@ export function scanHtmlSource(
       hiddenness: 'possible',
       score: rating.score,
       location: {
-        part: region.construct === 'meta' ? 'metadata' : 'source',
+        part: region.construct === 'meta' || region.construct === 'title' ? 'metadata' : 'source',
         offset: region.start,
         length: region.end - region.start,
         ...at(region.start),
@@ -88,7 +108,9 @@ export function scanHtmlSource(
     });
     marks.push({ start: region.start, end: region.end, findingIds: [id], kind: 'hidden' });
   }
-  for (const f of scanUnicode(html, { idFactory, part: 'source', withLineColumn: true })) {
+  // Numeric references (&#917577; …) are decoded first: a browser turns them into the very characters a model
+  // then reads, while the raw source only shows ASCII.
+  for (const f of scanUnicodeWithRefs(html, { idFactory, part: 'source', withLineColumn: true })) {
     findings.push(f);
     const { offset, length } = f.location;
     if (offset !== undefined && length !== undefined) {

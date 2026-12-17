@@ -1,4 +1,4 @@
-import type { Evidence, Location } from '@aburidashi/core';
+import type { CoverageEntry, Evidence, Location, Technique } from '@aburidashi/core';
 import type { Dict } from './types';
 
 export interface EvidenceChip {
@@ -33,8 +33,24 @@ function colour(v: unknown): string | null {
   return typeof v === 'string' && HEX.test(v) ? v.toLowerCase() : null;
 }
 
-/** Turns one Evidence into display chips (metric keys per DESIGN.md §4). Unknown keys are shown raw. */
-export function formatEvidence(ev: Evidence, d: Dict): EvidenceChip[] {
+const RGB = /^rgba?\(\s*(\d{1,3})[,\s]+(\d{1,3})[,\s]+(\d{1,3})\s*(?:[,/]\s*([\d.]+%?)\s*)?\)$/i;
+
+/** A hex colour, or an opaque computed rgb()/rgba() colour as hex ('rgb(255, 255, 255)' → '#ffffff'). */
+function anyColour(v: unknown): string | null {
+  const hex = colour(v);
+  if (hex || typeof v !== 'string') return hex;
+  const m = RGB.exec(v.trim());
+  if (!m || (m[4] !== undefined && m[4] !== '1' && m[4] !== '100%')) return null;
+  const parts = [m[1], m[2], m[3]].map((n) => Math.min(255, Number(n)));
+  return `#${parts.map((n) => n.toString(16).padStart(2, '0')).join('')}`;
+}
+
+/**
+ * Turns one Evidence into display chips (metric keys per DESIGN.md §4). Unknown metric keys are shown raw as
+ * code (key=value); unknown constructs get a generic label. `technique` tells apart metrics whose meaning
+ * depends on the finding (an HTML 'covered' finding's background-color is the cover's, not the text's).
+ */
+export function formatEvidence(ev: Evidence, d: Dict, technique?: Technique): EvidenceChip[] {
   const m = ev.metrics;
   const used = new Set<string>();
   const take = (k: string): unknown => {
@@ -82,7 +98,12 @@ export function formatEvidence(ev: Evidence, d: Dict): EvidenceChip[] {
     case 'computed-style': {
       const prop = take('property');
       const value = take('value');
-      if (typeof prop === 'string') {
+      if (prop === 'covered-by' && typeof value === 'string') {
+        chips.push({ text: e.coveredBy(value), code: true });
+      } else if (prop === 'background-color' && technique === 'covered' && anyColour(value)) {
+        const hex = anyColour(value) as string;
+        chips.push({ text: e.coverColor(hex), swatch: hex });
+      } else if (typeof prop === 'string') {
         const text = value === undefined || value === '' ? prop : `${prop}:${String(value)}`;
         const swatch = colour(value) ?? undefined;
         chips.push(swatch ? { text, code: true, swatch } : { text, code: true });
@@ -111,9 +132,13 @@ export function formatEvidence(ev: Evidence, d: Dict): EvidenceChip[] {
     }
     case 'source': {
       const construct = take('construct');
-      if (typeof construct === 'string') chips.push({ text: e.construct[construct] ?? construct });
+      if (typeof construct === 'string')
+        chips.push({ text: e.construct[construct] ?? e.unknownConstruct });
       const field = take('field');
-      if (typeof field === 'string' && field) chips.push({ text: e.field(field), code: true });
+      if (typeof field === 'string' && field) {
+        const chip = sourceField(typeof construct === 'string' ? construct : '', field, d);
+        if (chip) chips.push(chip);
+      }
       break;
     }
   }
@@ -124,12 +149,85 @@ export function formatEvidence(ev: Evidence, d: Dict): EvidenceChip[] {
   return chips;
 }
 
+/** The field chip of 'source' evidence, worded for its construct; null when it would repeat the construct. */
+function sourceField(construct: string, field: string, d: Dict): EvidenceChip | null {
+  const e = d.evidence;
+  switch (construct) {
+    // A bookmark's only field is its title, and a <title> element's is itself.
+    case 'outline':
+    case 'title':
+      return null;
+    case 'attribute':
+      return { text: e.attribute(field), code: true };
+    case 'md-attribute': {
+      const named = e.mdField[field];
+      return named ? { text: named } : { text: e.attribute(field), code: true };
+    }
+    case 'fallback':
+      return { text: e.fallback(field), code: true };
+    case 'attachment':
+      return { text: e.attachment(field), code: true };
+    default:
+      return { text: e.field(field), code: true };
+  }
+}
+
+const MAIN_DOCUMENT = /^word\/document\d*\.xml$/i;
+
+/** Body parts are not named in a location: the page or line already says where. */
+export function isBodyPart(part: string | undefined): boolean {
+  return !part || part === 'body' || MAIN_DOCUMENT.test(part);
+}
+
+/** DOCX package paths by kind; the keys name entries of Dict.location.part. */
+const PART_KINDS: readonly [RegExp, string][] = [
+  [/(?:^|\/)header\d*\.xml$/, 'header'],
+  [/(?:^|\/)footer\d*\.xml$/, 'footer'],
+  [/(?:^|\/)footnotes\.xml$/, 'footnotes'],
+  [/(?:^|\/)endnotes\.xml$/, 'endnotes'],
+  [/(?:^|\/)comments\.xml$/, 'comments'],
+  [/(?:^|\/)settings\.xml$/, 'settings'],
+  [/^docprops\//, 'docprops'],
+  [/^customxml\//, 'customxml'],
+  [MAIN_DOCUMENT, 'body'],
+];
+
+/** A logical part or DOCX package path in words; unknown paths are kept as they are. */
+export function formatPart(part: string, d: Dict): string {
+  const names = d.location.part;
+  const exact = names[part];
+  if (exact) return exact;
+  const path = part.toLowerCase();
+  const key = PART_KINDS.find(([re]) => re.test(path))?.[1];
+  return (key && names[key]) || part;
+}
+
+const PAGES_DETAIL = /^pages (?:1-)?(\d+) of (\d+)$/;
+
+/**
+ * An engine coverage detail in words ('pages 1-100 of 131' → 'pages 1–100 of 131' / '全 131 ページ中 1〜100
+ * ページ'). Details without a known shape are returned unchanged.
+ */
+export function formatCoverageDetail(c: Pick<CoverageEntry, 'detail'>, d: Dict): string {
+  const detail = c.detail?.trim() ?? '';
+  const w = d.coverageDetail;
+  let m = PAGES_DETAIL.exec(detail);
+  if (m) return w.pages(Number(m[1]), Number(m[2]));
+  m = /^(\d+) comments?$/.exec(detail);
+  if (m) return w.comments(Number(m[1]));
+  m = /^(\d+) fields?$/.exec(detail);
+  if (m) return w.fields(Number(m[1]));
+  m = /^(\d+) paragraphs? in (\d+) parts?$/.exec(detail);
+  if (m) return w.paragraphs(Number(m[1]), Number(m[2]));
+  m = /^(\d+) hidden of (\d+)$/.exec(detail);
+  if (m) return w.layers(Number(m[1]), Number(m[2]));
+  return detail;
+}
+
 export function formatLocation(loc: Location, d: Dict): string {
   const parts: string[] = [];
   if (loc.page !== undefined) parts.push(d.location.page(loc.page));
-  if (loc.part && loc.part !== 'body' && loc.part !== 'word/document.xml') {
-    parts.push(d.location.part[loc.part] ?? loc.part);
-  }
+  if (loc.part && !isBodyPart(loc.part)) parts.push(formatPart(loc.part, d));
   if (loc.line !== undefined) parts.push(d.location.line(loc.line, loc.column));
   if (loc.selector) parts.push(loc.selector);
   return parts.join(' · ');

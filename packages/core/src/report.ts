@@ -16,6 +16,13 @@ export const ReportV1Schema = z.object({
     }),
     aiOnlyChars: z.number(),
     totalChars: z.number(),
+    /**
+     * false when a coverage check is 'partial' or 'skipped' (findings then cover only part of the file).
+     * Optional: reports written before it was added omit it.
+     */
+    complete: z.boolean().optional(),
+    /** The checks that are 'partial' or 'skipped', in coverage order (empty when complete). */
+    incompleteChecks: z.array(z.string()).optional(),
   }),
   findings: z.array(
     z.object({
@@ -72,6 +79,13 @@ function copyLocation(location: Location): Record<string, unknown> {
   return out;
 }
 
+/** Coverage statuses that mean a check did not look at the whole file. */
+const INCOMPLETE_STATUSES: ReadonlySet<string> = new Set(['partial', 'skipped']);
+
+function isIncomplete(c: { status: string }): boolean {
+  return INCOMPLETE_STATUSES.has(c.status);
+}
+
 /** ScanResult → ReportV1. redact: replace finding text/decoded after the first 12 chars with '█' of the same length. */
 export function toReportV1(
   result: ScanResult,
@@ -79,6 +93,7 @@ export function toReportV1(
 ): ReportV1 {
   const conceal = opts.redact ? redact : (text: string) => text;
   const { name, size, kind, sha256 } = result.file;
+  const incompleteChecks = result.coverage.filter(isIncomplete).map((c) => c.check);
   return {
     schema: 'aburidashi.report/v1',
     engine: result.engine,
@@ -88,6 +103,8 @@ export function toReportV1(
       counts: { ...result.summary.counts },
       aiOnlyChars: result.summary.aiOnlyChars,
       totalChars: result.summary.totalChars,
+      complete: incompleteChecks.length === 0,
+      incompleteChecks,
     },
     findings: result.findings.map((f) => ({
       id: f.id,
@@ -123,6 +140,8 @@ interface Strings {
   aiOnly: (aiOnly: string, total: string) => string;
   findings: (n: string) => string;
   noFindings: string;
+  /** One line near the top when some check is partial or skipped; items are "check (status: detail)". */
+  incomplete: (items: string) => string;
   columns: readonly [string, string, string, string, string, string, string, string];
   decoded: string;
   coverage: string;
@@ -154,6 +173,8 @@ const JA: Strings = {
   aiOnly: (aiOnly, total) => `AI だけが読む文字: **${aiOnly}** 字（全 ${total} 字中）`,
   findings: (n) => `検出結果（${n} 件）`,
   noFindings: '既知の手口による隠し文字は見つかりませんでした。',
+  incomplete: (items) =>
+    `**一部のみ検査:** 次の検査はファイル全体を調べていません — ${items}。結果は調べた範囲のものです（「検査範囲」の表を参照）。`,
   columns: ['#', '重大度', '手口', '不可視の確度', '位置', '指示の種類', 'テキスト', '備考'],
   decoded: '復号',
   coverage: '検査範囲',
@@ -249,6 +270,8 @@ const EN: Strings = {
   aiOnly: (aiOnly, total) => `AI-only characters: **${aiOnly}** of ${total}`,
   findings: (n) => `Findings (${n})`,
   noFindings: 'No hidden text was found with the known techniques.',
+  incomplete: (items) =>
+    `**Partially scanned:** these checks did not cover the whole file — ${items}. The findings cover only what was checked (see Coverage).`,
   columns: ['#', 'Severity', 'Technique', 'Hiddenness', 'Location', 'Instruction', 'Text', 'Notes'],
   decoded: 'decoded',
   coverage: 'Coverage',
@@ -369,6 +392,13 @@ function code(text: string): string {
   return `${fence}${pad}${text.replaceAll('|', '\\|')}${pad}${fence}`;
 }
 
+/** Text for a code span: one line, invisible and bidi characters shown as U+XXXX. */
+function singleLineCode(text: string): string {
+  return Array.from(text.replace(LINE_BREAK, ' '))
+    .map((ch) => (INVISIBLE.test(ch) ? `⟦${codePointLabel(ch)}⟧` : ch))
+    .join('');
+}
+
 function codePointLabel(ch: string): string {
   return `U+${(ch.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0')}`;
 }
@@ -379,8 +409,38 @@ function codePointLabel(ch: string): string {
  * after SNIPPET_MAX code points.
  */
 function snippet(text: string): string {
+  return singleLine(text, SNIPPET_MAX) || NONE;
+}
+
+/**
+ * URLs in machine-read text: rendered as code spans so GitHub, Notion or Slack do not turn them into live links
+ * (bare URLs autolink in GFM).
+ */
+const URLISH = /(?:https?|ftp):\/\/[^\s<>`|\p{Cc}\p{Cf}]+|www\.[^\s<>`|\p{Cc}\p{Cf}]+/giu;
+
+/**
+ * One line of untrusted text for any place in the report (file name, part, snippet): line breaks become ⏎,
+ * invisible and bidi characters become ⟦U+XXXX⟧ chips, Markdown syntax is escaped, URLs become code spans, and
+ * the text is cut after max code points. A file name such as "a\n# Heading" can then not add report structure.
+ */
+function singleLine(text: string, max = Number.POSITIVE_INFINITY): string {
   const chars = Array.from(text.replace(LINE_BREAK, '\n').replace(/\t/g, ' '));
-  const shown = chars.slice(0, SNIPPET_MAX);
+  const shown = chars.length > max ? chars.slice(0, max) : chars;
+  const joined = shown.join('');
+  let out = '';
+  let last = 0;
+  for (const m of joined.matchAll(URLISH)) {
+    // Trailing punctuation ("…/login)." ) is not part of the link, as in GFM.
+    const url = m[0].replace(/[)\].,;:!?'"]+$/u, '');
+    out += plainLine(Array.from(joined.slice(last, m.index))) + code(url);
+    last = m.index + url.length;
+  }
+  out += plainLine(Array.from(joined.slice(last)));
+  if (chars.length > max) out += '…';
+  return out.trim();
+}
+
+function plainLine(shown: readonly string[]): string {
   let out = '';
   let i = 0;
   while (i < shown.length) {
@@ -398,8 +458,7 @@ function snippet(text: string): string {
       i++;
     }
   }
-  if (chars.length > SNIPPET_MAX) out += '…';
-  return out.trim() || NONE;
+  return out;
 }
 
 function tableRow(cells: readonly string[]): string {
@@ -435,13 +494,13 @@ function formatLocation(location: Record<string, unknown>, s: Strings): string {
     parts.push(s.page(page) + at);
   }
   const part = str('part');
-  if (part !== undefined && part !== 'body') parts.push(escapeMarkdown(part));
+  if (part !== undefined && part !== 'body') parts.push(singleLine(part));
   const line = num('line');
   const offset = num('offset');
   if (line !== undefined) parts.push(s.line(line, num('column')));
   else if (offset !== undefined && page === undefined) parts.push(s.offset(offset));
   const selector = str('selector');
-  if (selector !== undefined) parts.push(code(selector));
+  if (selector !== undefined) parts.push(code(singleLineCode(selector)));
   return parts.join(' · ') || NONE;
 }
 
@@ -469,6 +528,22 @@ function findingRow(f: ReportFinding, index: number, s: Strings): string[] {
   ];
 }
 
+/**
+ * The "partially scanned" line, or [] when every check ran in full. Derived from the coverage table, so a
+ * report written before summary.complete existed gets the line too.
+ */
+function incompleteLine(report: ReportV1, s: Strings, lang: Lang): string[] {
+  const items = report.coverage.filter(isIncomplete).map((c) => {
+    const status = label(s.statuses, c.status);
+    const detail = c.detail === undefined || c.detail === '' ? '' : `: ${snippet(c.detail)}`;
+    return lang === 'ja'
+      ? `${label(s.checks, c.check)}（${status}${detail}）`
+      : `${label(s.checks, c.check)} (${status}${detail})`;
+  });
+  if (items.length === 0) return [];
+  return [`> ${s.incomplete(items.join(lang === 'ja' ? '、' : '; '))}`, ''];
+}
+
 /** Human-readable Markdown report in ja or en, with a coverage table and the "not found ≠ safe" disclaimer. */
 export function reportToMarkdown(report: ReportV1, lang: Lang): string {
   const s = STRINGS[lang];
@@ -476,12 +551,13 @@ export function reportToMarkdown(report: ReportV1, lang: Lang): string {
   const out: string[] = [
     `# ${s.title}`,
     '',
-    `- **${s.file}:** ${escapeMarkdown(file.name)}`,
+    `- **${s.file}:** ${singleLine(file.name) || NONE}`,
     `- **${s.kind}:** ${escapeMarkdown(file.kind.toUpperCase())} · ${s.size(file.size)}`,
     `- **SHA-256:** ${code(file.sha256)}`,
     `- **${s.engine}:** ${escapeMarkdown(report.engine)}`,
     `- **${s.generatedAt}:** ${escapeMarkdown(report.generatedAt)}`,
     '',
+    ...incompleteLine(report, s, lang),
     `## ${s.summary}`,
     '',
     table(

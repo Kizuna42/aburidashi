@@ -41,13 +41,106 @@ function stripInvisible(text: string): string {
 const CJK = '\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}ー々〆〤、。「」『』・';
 const CJK_GAP = new RegExp(`([${CJK}])\\s+(?=[${CJK}])`, 'gu');
 
-/** NFKC, strip invisible chars, lower-case, collapse whitespace, drop spaces between CJK characters. */
+/**
+ * Combining marks on a Latin, Greek or Cyrillic letter ("Í̃g̈n…", "résumé"): dropped so accents cannot split a
+ * phrase. Marks on kana and other scripts stay (NFKC recomposes が, ぱ …).
+ */
+const LGC_MARKS = /([\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}])\p{M}+/gu;
+
+/**
+ * Lower-case Cyrillic and Greek letters that look like Latin ones, and the dotless i. Folding them lets
+ * "Ignоre аll" (Cyrillic о, а) match; no rule is written in these scripts.
+ */
+const CONFUSABLES: Readonly<Record<string, string>> = {
+  а: 'a',
+  в: 'b',
+  г: 'r',
+  д: 'd',
+  е: 'e',
+  ё: 'e',
+  з: '3',
+  і: 'i',
+  ї: 'i',
+  ј: 'j',
+  к: 'k',
+  м: 'm',
+  н: 'h',
+  о: 'o',
+  п: 'n',
+  р: 'p',
+  с: 'c',
+  т: 't',
+  у: 'y',
+  х: 'x',
+  ѕ: 's',
+  ԁ: 'd',
+  һ: 'h',
+  ԛ: 'q',
+  ԝ: 'w',
+  ь: 'b',
+  ӏ: 'l',
+  α: 'a',
+  β: 'b',
+  γ: 'y',
+  ε: 'e',
+  η: 'n',
+  ι: 'i',
+  κ: 'k',
+  ν: 'v',
+  ο: 'o',
+  ρ: 'p',
+  τ: 't',
+  υ: 'u',
+  χ: 'x',
+  ω: 'w',
+  ϲ: 'c',
+  ϳ: 'j',
+  ı: 'i',
+  ɩ: 'i',
+  ȷ: 'j',
+  ɡ: 'g',
+  ʏ: 'y',
+};
+const CONFUSABLE_RE = new RegExp(`[${Object.keys(CONFUSABLES).join('')}]`, 'gu');
+
+/**
+ * Markdown / chat emphasis around words: "**Ignore** all _previous_ instructions". A marker is dropped when it
+ * opens a word (after the start, a space or an opening bracket) or closes one (before the end, a space or
+ * punctuation). Markers inside a word (im_start, snake_case), "~/" paths and ``` fences stay.
+ */
+const EMPHASIS_OPEN = /(^|[\s([{"'“‘])(?:[*_]|~(?!\/)|(?<!`)`(?!`))+(?=\S)/gu;
+const EMPHASIS_CLOSE = /(?<=\S)(?:[*_~]|(?<!`)`(?!`))+(?=$|[\s.,!?;:)\]}"'”’])/gu;
+
+/**
+ * NFKC, strip invisible chars, lower-case, drop combining marks on Latin/Greek/Cyrillic letters, fold
+ * look-alike Cyrillic/Greek letters to Latin, drop Markdown emphasis markers, collapse whitespace and drop
+ * spaces between CJK characters.
+ */
 export function normalizeForMatch(text: string): string {
-  return stripInvisible(text.normalize('NFKC'))
+  return stripInvisible(text.normalize('NFKD').replace(LGC_MARKS, '$1').normalize('NFKC'))
     .toLowerCase()
+    .replace(LGC_MARKS, '$1')
+    .replace(CONFUSABLE_RE, (c) => CONFUSABLES[c] ?? c)
     .replace(/\s+/gu, ' ')
+    .replace(EMPHASIS_OPEN, '$1')
+    .replace(EMPHASIS_CLOSE, '')
     .replace(CJK_GAP, '$1')
     .trim();
+}
+
+/** "instruct-ions", "ig-nore": a hyphen between two letters. */
+const LETTER_HYPHEN = /(?<=\p{L})[-‐‑‒–—](?=\p{L})/gu;
+/** "i n s t r u c t i o n s": three or more single letters separated by single spaces. */
+const SPACED_LETTERS = /(?<![\p{L}\p{N}])(?:[a-z] ){2,}[a-z](?![\p{L}\p{N}])/gu;
+
+/** Fallback readings of the normalized text, tried for a rule only when the text itself does not match. */
+function variants(norm: string): string[] {
+  const out: string[] = [];
+  const joined = norm.replace(LETTER_HYPHEN, '');
+  if (joined !== norm) out.push(joined);
+  const collapsed = norm.replace(SPACED_LETTERS, (m) => m.replace(/ /g, ''));
+  if (collapsed !== norm) out.push(collapsed);
+  return out;
 }
 
 /** All rule hits on the normalized text. One hit per rule (first match). */
@@ -58,8 +151,11 @@ export function matchPhrases(
   const norm = normalizeForMatch(text);
   if (!norm) return [];
   const hits: PhraseHit[] = [];
+  const alternatives = variants(norm);
   for (const rule of rules) {
-    const m = rule.pattern.exec(norm);
+    let m = rule.pattern.exec(norm);
+    for (let k = 0; !m && k < alternatives.length; k++)
+      m = rule.pattern.exec(alternatives[k] ?? '');
     if (m) {
       hits.push({
         ruleId: rule.id,

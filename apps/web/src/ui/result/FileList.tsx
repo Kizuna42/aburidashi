@@ -2,6 +2,7 @@ import type { FileKind } from '@aburidashi/core';
 import { useRef } from 'preact/hooks';
 import { useT } from '../../i18n';
 import { addLocalFiles, removeFile, setActiveFile } from '../../state/scan';
+import { coverageGaps } from '../../state/scanLimits';
 import { activeFileId, dropNotice, type FileEntry, files } from '../../state/store';
 import { Icon } from '../components/Icon';
 import { SeverityGlyph } from '../components/SeverityMark';
@@ -28,9 +29,9 @@ function Status({ entry }: { entry: FileEntry }) {
   if (entry.status === 'queued') return <span class="file-item__status">{t.result.queued}</span>;
   if (entry.status === 'error')
     return (
-      <span class="file-item__status file-item__status--error">
+      <span class="file-item__status file-item__status--error" title={t.result.errorTitle}>
         <Icon name="alert" size={14} />
-        {t.result.errorTitle}
+        <span>{t.result.errorShort}</span>
       </span>
     );
   if (entry.status === 'scanning') {
@@ -46,6 +47,13 @@ function Status({ entry }: { entry: FileEntry }) {
   const counts = entry.result?.summary.counts;
   if (!counts) return null;
   const top = (['critical', 'high', 'medium'] as const).filter((s) => counts[s] > 0);
+  if (top.length === 0 && entry.result && coverageGaps(entry.result.coverage).length > 0)
+    return (
+      <span class="file-item__status file-item__status--partial">
+        <Icon name="info" size={14} />
+        <span>{t.summary.partialPhrase}</span>
+      </span>
+    );
   return (
     <span class="file-item__status">
       {top.length === 0

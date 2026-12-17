@@ -15,8 +15,24 @@ import {
 } from '../types';
 import { scanUnicode } from '../unicode';
 import { WHITE } from './color';
-import { appFields, coreFields, customFields, type MetaField } from './meta';
-import { DocxPackage, type Relationship } from './package';
+import {
+  appFields,
+  coreFields,
+  customFields,
+  customXmlFields,
+  docVarFields,
+  type MetaField,
+} from './meta';
+import {
+  DOCX_LIMITS,
+  DocxLimitError,
+  type DocxLimits,
+  DocxPackage,
+  type Relationship,
+} from './package';
+
+export { DOCX_LIMITS, DocxLimitError, type DocxLimits } from './package';
+
 import { StyleSheet } from './styles';
 import { parseTheme } from './theme';
 import {
@@ -90,7 +106,13 @@ class Collector {
   ): Finding {
     const text = this.text.slice(location.offset, location.offset + location.length);
     const phraseHits = matchPhrases(text);
-    const rating = rate({ technique, hiddenness, phraseHits, textLength: nonSpaceLength(text) });
+    const rating = rate({
+      technique,
+      hiddenness,
+      phraseHits,
+      textLength: nonSpaceLength(text),
+      text,
+    });
     const f: Finding = {
       id: this.nextId(),
       technique,
@@ -243,17 +265,25 @@ interface PartMap {
   core?: string | undefined;
   app?: string | undefined;
   custom?: string | undefined;
+  /** customXml/item*.xml data parts. */
+  customXml: string[];
+}
+
+/** Unreadable relationships count as none, but a size-limit breach stops the scan. */
+function noRels(e: unknown): Relationship[] {
+  if (e instanceof DocxLimitError) throw e;
+  return [];
 }
 
 async function locateParts(pkg: DocxPackage): Promise<PartMap> {
-  const rootRels = await pkg.rels('').catch((): Relationship[] => []);
+  const rootRels = await pkg.rels('').catch(noRels);
   const declared = rootRels.find((r) => r.type === 'officeDocument' && pkg.has(r.target));
   const main = declared?.target ?? 'word/document.xml';
   if (!pkg.has(main)) {
     throw new Error('Not a Word document: word/document.xml is missing from the package.');
   }
   const dir = main.slice(0, main.lastIndexOf('/') + 1);
-  const rels = await pkg.rels(main).catch((): Relationship[] => []);
+  const rels = await pkg.rels(main).catch(noRels);
   const all = (type: string, pattern: RegExp): string[] => {
     const fromRels = rels.filter((r) => r.type === type && pkg.has(r.target)).map((r) => r.target);
     const found =
@@ -279,6 +309,10 @@ async function locateParts(pkg: DocxPackage): Promise<PartMap> {
     core: one('core-properties', 'docProps/core.xml', rootRels),
     app: one('extended-properties', 'docProps/app.xml', rootRels),
     custom: one('custom-properties', 'docProps/custom.xml', rootRels),
+    customXml: pkg
+      .paths()
+      .filter((p) => /^customxml\/item\d+\.xml$/.test(p))
+      .sort(byNaturalName),
   };
 }
 
@@ -300,13 +334,19 @@ function notes(root: Element, local: 'footnote' | 'endnote'): Element[] {
  * docx-tiny (w:sz < 2pt, i.e. < 4 half-points), docx-comment, metadata (docProps fields), plus scanUnicode on all text.
  * view: { kind: 'text', syntax: 'docx', text: paragraphs joined by newline (hidden runs included), marks }.
  */
-export async function scanDocx(bytes: Uint8Array): Promise<PartialScan> {
-  const pkg = await DocxPackage.open(bytes);
+export async function scanDocx(
+  bytes: Uint8Array,
+  limits: DocxLimits = DOCX_LIMITS,
+): Promise<PartialScan> {
+  const pkg = await DocxPackage.open(bytes, limits);
   try {
     return await scanPackage(pkg);
   } catch (e) {
     if (e instanceof RangeError) {
-      throw new Error('This DOCX is nested too deeply to be scanned safely.');
+      // Deep nesting overflows the stack; anything else (string or buffer length) is sheer size.
+      throw /call stack/i.test(e.message)
+        ? new Error('This DOCX is nested too deeply to be scanned safely.')
+        : new DocxLimitError('it is too large to hold in memory');
     }
     throw e;
   }
@@ -319,7 +359,8 @@ async function scanPackage(pkg: DocxPackage): Promise<PartialScan> {
     if (!path) return null;
     try {
       return await pkg.xml(path);
-    } catch {
+    } catch (e) {
+      if (e instanceof DocxLimitError || e instanceof RangeError) throw e;
       unreadable.push(path);
       return null;
     }
@@ -329,7 +370,7 @@ async function scanPackage(pkg: DocxPackage): Promise<PartialScan> {
   try {
     document = await pkg.xml(parts.main);
   } catch (e) {
-    if (e instanceof RangeError) throw e;
+    if (e instanceof RangeError || e instanceof DocxLimitError) throw e;
     throw new Error(`Not a valid DOCX file: ${e instanceof Error ? e.message : String(e)}`);
   }
   const root = document?.documentElement;
@@ -398,7 +439,14 @@ async function scanPackage(pkg: DocxPackage): Promise<PartialScan> {
   out.unicode();
 
   const partCount = 1 + pageParts.length + (parts.footnotes ? 1 : 0) + (parts.endnotes ? 1 : 0);
-  const nonText = [parts.comments, parts.core, parts.app, parts.custom];
+  const nonText = [
+    parts.comments,
+    parts.core,
+    parts.app,
+    parts.custom,
+    parts.settings,
+    ...parts.customXml,
+  ];
   const failedText = unreadable.filter((p) => !nonText.includes(p));
   const coverage: CoverageEntry[] = [
     {
@@ -483,6 +531,8 @@ async function scanMetadata(
   if (parts.core) fields.push(...coreFields(await load(parts.core), parts.core));
   if (parts.app) fields.push(...appFields(await load(parts.app), parts.app));
   if (parts.custom) fields.push(...customFields(await load(parts.custom), parts.custom));
+  if (parts.settings) fields.push(...docVarFields(await load(parts.settings), parts.settings));
+  for (const part of parts.customXml) fields.push(...customXmlFields(await load(part), part));
   const probeId = (): string => 'probe';
   const flagged = fields.filter(
     (f) =>

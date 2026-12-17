@@ -1,0 +1,157 @@
+import { DEFAULT_SETTINGS, type Evidence } from '@aburidashi/core';
+import { describe, expect, it } from 'vitest';
+import { en } from './en';
+import { formatCoverageDetail, formatEvidence, formatLocation, formatPart } from './format';
+import { ja } from './ja';
+
+const dicts = { en, ja };
+const source = (metrics: Evidence['metrics']): Evidence => ({ method: 'source', metrics });
+
+/** Every 'source' construct the engines emit (core pdf/meta, html, text; web engine/html). */
+const CONSTRUCTS = [
+  'html-comment',
+  'md-comment',
+  'md-ref-comment',
+  'template',
+  'noscript',
+  'meta',
+  'title',
+  'info-dict',
+  'xmp',
+  'annotation',
+  'docprops',
+  'outline',
+  'attachment',
+  'md-attribute',
+  'attribute',
+  'fallback',
+];
+
+describe.each(Object.entries(dicts))('formatEvidence (%s)', (_, d) => {
+  it('has a label for every construct the engines emit', () => {
+    for (const c of CONSTRUCTS) {
+      expect(d.evidence.construct[c], c).toBeTruthy();
+      const [chip] = formatEvidence(source({ construct: c }), d);
+      expect(chip?.text).toBe(d.evidence.construct[c]);
+    }
+  });
+
+  it('never shows an unknown construct key as it is', () => {
+    const chips = formatEvidence(source({ construct: 'brand-new-thing' }), d);
+    expect(chips.map((c) => c.text)).toEqual([d.evidence.unknownConstruct]);
+  });
+
+  it('words the field per construct', () => {
+    const texts = (m: Evidence['metrics']) => formatEvidence(source(m), d).map((c) => c.text);
+    expect(texts({ construct: 'attribute', field: 'alt' })).toEqual([
+      d.evidence.construct.attribute,
+      d.evidence.attribute('alt'),
+    ]);
+    expect(texts({ construct: 'fallback', field: 'canvas' })).toEqual([
+      d.evidence.construct.fallback,
+      d.evidence.fallback('canvas'),
+    ]);
+    expect(texts({ construct: 'md-attribute', field: 'front-matter' })).toEqual([
+      d.evidence.construct['md-attribute'],
+      d.evidence.mdField['front-matter'],
+    ]);
+    expect(texts({ construct: 'md-attribute', field: 'aria-label' })).toEqual([
+      d.evidence.construct['md-attribute'],
+      d.evidence.attribute('aria-label'),
+    ]);
+    // A bookmark's field is always its title, a <title>'s is itself: no second chip.
+    expect(texts({ construct: 'outline', field: 'Title' })).toEqual([d.evidence.construct.outline]);
+    expect(texts({ construct: 'title', field: 'title' })).toEqual([d.evidence.construct.title]);
+    expect(texts({ construct: 'attachment', field: 'cv.txt' })).toEqual([
+      d.evidence.construct.attachment,
+      d.evidence.attachment('cv.txt'),
+    ]);
+    expect(texts({ construct: 'info-dict', field: 'Subject' })).toEqual([
+      d.evidence.construct['info-dict'],
+      d.evidence.field('Subject'),
+    ]);
+  });
+
+  it("labels an HTML 'covered' finding's cover and its colour", () => {
+    const cover = formatEvidence(
+      { method: 'computed-style', metrics: { property: 'covered-by', value: 'body > div#lid' } },
+      d,
+      'covered',
+    );
+    expect(cover).toEqual([{ text: d.evidence.coveredBy('body > div#lid'), code: true }]);
+    const colour = formatEvidence(
+      { method: 'computed-style', metrics: { property: 'background-color', value: '#FFFFFF' } },
+      d,
+      'covered',
+    );
+    expect(colour).toEqual([{ text: d.evidence.coverColor('#ffffff'), swatch: '#ffffff' }]);
+    // The browser reports computed colours as rgb().
+    const computed = formatEvidence(
+      {
+        method: 'computed-style',
+        metrics: { property: 'background-color', value: 'rgb(255, 250, 240)' },
+      },
+      d,
+      'covered',
+    );
+    expect(computed).toEqual([{ text: d.evidence.coverColor('#fffaf0'), swatch: '#fffaf0' }]);
+    // Elsewhere background-color is the text's own background: shown as the CSS it is.
+    const css = formatEvidence(
+      { method: 'computed-style', metrics: { property: 'background-color', value: '#ffffff' } },
+      d,
+      'css-same-color',
+    );
+    expect(css[0]?.text).toBe('background-color:#ffffff');
+  });
+});
+
+describe.each(Object.entries(dicts))('parts and coverage details (%s)', (_, d) => {
+  it('names DOCX package parts instead of showing their paths', () => {
+    for (const part of [
+      'word/header1.xml',
+      'word/footer2.xml',
+      'word/footnotes.xml',
+      'word/endnotes.xml',
+      'word/settings.xml',
+      'docProps/custom.xml',
+      'customXml/item1.xml',
+    ]) {
+      expect(formatPart(part, d), part).not.toBe(part);
+    }
+    expect(formatPart('word/header1.xml', d)).toBe(d.location.part.header);
+    expect(formatLocation({ part: 'word/document2.xml', offset: 0 }, d)).toBe('');
+    expect(formatPart('source', d)).toBe(d.location.part.source);
+    expect(formatPart('unknown/part.xml', d)).toBe('unknown/part.xml');
+  });
+
+  it("reads the engine's page-range detail at the current render limit", () => {
+    const n = DEFAULT_SETTINGS.maxPerceptionPages;
+    expect(formatCoverageDetail({ detail: `pages 1-${n} of ${n + 31}` }, d)).toBe(
+      d.coverageDetail.pages(n, n + 31),
+    );
+    expect(formatCoverageDetail({ detail: 'pages 0 of 7' }, d)).toBe(d.coverageDetail.pages(0, 7));
+    expect(formatCoverageDetail({ detail: '3 comments' }, d)).toBe(d.coverageDetail.comments(3));
+    expect(formatCoverageDetail({ detail: '12 paragraphs in 3 parts' }, d)).toBe(
+      d.coverageDetail.paragraphs(12, 3),
+    );
+    expect(formatCoverageDetail({ detail: '1 hidden of 2' }, d)).toBe(
+      d.coverageDetail.layers(1, 2),
+    );
+    expect(formatCoverageDetail({ detail: 'load timed out' }, d)).toBe('load timed out');
+  });
+});
+
+describe('render limit in the copy', () => {
+  const n = DEFAULT_SETTINGS.maxPerceptionPages;
+
+  it.each(Object.entries(dicts))('%s: /coverage and /about follow maxPerceptionPages', (_, d) => {
+    const row = d.coverage.rows.find((r) => r.marks.pdf === 'yes' && r.marks.docx === 'na');
+    expect(row?.detail).toContain(String(n));
+    const limits = d.about.sections.find((s) => s.id === 'limits')?.list ?? [];
+    // "after page 100" / "101 ページ目以降"
+    expect(limits.some((l) => l.includes(String(n)) || l.includes(String(n + 1)))).toBe(true);
+    const json = JSON.stringify([d.coverage, d.about]);
+    // No other page count is written into the copy (the old fixed "30" / "31").
+    if (n !== 30) expect(json).not.toMatch(/\b3[01] (?:pages|ページ)|page 30\b|31 ページ目/);
+  });
+});

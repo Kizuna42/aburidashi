@@ -27,6 +27,8 @@ export interface PdfOpsCodes {
   setFillTransparent?: number;
   beginAnnotation?: number;
   endAnnotation?: number;
+  /** Tz (horizontal scaling); without it TextOp.hScale is never set. */
+  setHScale?: number;
 }
 
 /** One text-showing operator with the graphics state it ran under. */
@@ -44,6 +46,15 @@ export interface TextOp {
   fontSizePt: number;
   /** Page-space rect from pdf.js recordedBBoxes; null when nothing was painted. */
   rect: Rect | null;
+  /** Horizontal scaling (Tz / 100) when it is not 1 and ops.setHScale was given. */
+  hScale?: number;
+  /**
+   * Blend mode from the ExtGState /BM (pdf.js canvas name: 'multiply', 'screen', 'lighten', 'difference' …)
+   * when it is not Normal.
+   */
+  blendMode?: string;
+  /** A soft mask (/SMask) is active: the painted coverage cannot be judged from the fill alone. */
+  softMask?: boolean;
   /**
    * Optional-content keys (see optionalContentKey) of every enclosing marked-content OC section, outermost
    * first, separated by single spaces. Absent outside OC sections.
@@ -114,8 +125,22 @@ export interface PdfAnnotationText {
   rect?: Rect;
 }
 
+export interface PdfAttachmentText {
+  /** File name of the embedded file. */
+  name?: string;
+  /** /Desc of the file specification. */
+  description?: string;
+  /** Decoded body when the file is text-like (text/plain, Markdown, CSV …); omit for binary files. */
+  text?: string;
+}
+
 export interface PdfMetadataInput {
+  /** pdf.js getMetadata().info; its Custom entry is a Map of non-standard keys. */
   info: Record<string, unknown>;
   xmp?: string | null;
   annotations: PdfAnnotationText[];
+  /** Outline (bookmark) titles, flattened (doc.getOutline()). */
+  outline?: string[];
+  /** Embedded files (doc.getAttachments()). */
+  attachments?: PdfAttachmentText[];
 }
