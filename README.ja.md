@@ -8,7 +8,7 @@
 PDF・Word・Web ページ・Markdown に隠されたプロンプトインジェクションを見つけるツールです。処理はすべてブラウザの中で完結します。</p>
 
 <p align="center">
-  <a href="__LIVE_URL__"><b>アプリを開く →</b></a> ·
+  <a href="https://aburidashi.kizuna42.workers.dev"><b>アプリを開く →</b></a> ·
   <a href="README.md">English</a> ·
   <a href="docs/DESIGN.md">設計書</a>
 </p>
@@ -112,8 +112,19 @@ pnpm dev          # http://localhost:5173
 pnpm verify       # lint・型検査・単体テスト・ビルド・E2E
 ```
 
-<!-- biome-ignore format: placeholder, filled in after deploy -->
-技術スタックは TypeScript 7、Vite 8、Preact 11 と signals、pdf.js 6.5、Vitest、Playwright、Biome です。__TEST_COUNTS_JA__
+技術スタックは TypeScript 7、Vite 8、Preact 11 と signals、pdf.js 6.5、Vitest、Playwright、Biome です。テストは、検出ロジックの単体テストが 874 件、Web アプリの単体テストが 117 件、Playwright の E2E が 50 件です。E2E は `vite preview` と本番のデプロイ（`pnpm e2e:live`）の両方に対して流せます。
+
+### CI
+
+GitHub Actions の設定（lint・型検査・単体テスト・ビルド・E2E）は [`docs/ci/ci.yml`](docs/ci/ci.yml) にあります。このリポジトリを push したトークンには workflow を作る権限がないため、`.github/workflows/` の外に置いています。有効にするには、GitHub CLI に `workflow` スコープを足してからファイルを移します。
+
+```bash
+gh auth refresh -h github.com -s workflow
+```
+
+```bash
+mkdir -p .github/workflows && git mv docs/ci/ci.yml .github/workflows/ci.yml && git commit -m "ci: enable GitHub Actions" && git push
+```
 
 ### デプロイ
 

@@ -106,7 +106,9 @@ test.describe('HTML: text outside the painted text nodes', () => {
 });
 
 test.describe('HTML: time and size limits', () => {
-  test.setTimeout(120_000);
+  // About 35 s on an idle laptop. The bound only has to catch the old quadratic behaviour (over 10 minutes),
+  // so it leaves room for a busy CI runner.
+  test.setTimeout(180_000);
 
   test('50,000 hidden spans finish within the budget and say the check was partial', async ({
     page,
@@ -114,7 +116,7 @@ test.describe('HTML: time and size limits', () => {
     const html = `<!doctype html><body>${'<span style="color:#fff;background:#fff">hidden x</span>'.repeat(50_000)}`;
     const started = Date.now();
     const report = await scan(page, 'many.html', html, 'text/html');
-    expect(Date.now() - started).toBeLessThan(60_000);
+    expect(Date.now() - started).toBeLessThan(120_000);
     expect(report.coverage.find((c) => c.check === 'html-computed-style')).toMatchObject({
       status: 'partial',
     });
@@ -258,9 +260,15 @@ test.describe('network', () => {
     allowedConsoleErrors: [/attacker\.invalid|Refused to execute the redirect specified via/],
   });
 
-  test('a page full of external references sends nothing past the CSP', async ({ page }) => {
+  test('a page full of external references sends nothing past the CSP', async ({
+    page,
+    baseURL,
+  }) => {
     const leaked: string[] = [];
-    await page.context().route(/^https?:\/\/(?!localhost[:/])/, async (route) => {
+    // Anything that is not the app's own origin counts, so the test also holds against a deployment.
+    const own = new URL(baseURL ?? 'http://localhost').origin;
+    const external = (url: URL) => /^https?:$/.test(url.protocol) && url.origin !== own;
+    await page.context().route(external, async (route) => {
       leaked.push(route.request().url());
       await route.abort();
     });

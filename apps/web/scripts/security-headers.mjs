@@ -48,6 +48,9 @@ export const SECURITY_HEADERS = Object.freeze({
   'Strict-Transport-Security': 'max-age=31536000',
   'X-Frame-Options': 'DENY',
   'X-DNS-Prefetch-Control': 'off',
+  // Cloudflare's edge adds a Network Error Logging policy on workers.dev. A policy with max_age 0 tells
+  // the browser to drop it, so no error reports about this origin go anywhere.
+  NEL: '{"max_age":0}',
 });
 
 /** Vite puts content-hashed bundles under /assets/, so browsers may keep them forever. */

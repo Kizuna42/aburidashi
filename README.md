@@ -8,7 +8,7 @@
 An X-ray for hidden prompt injections in PDFs, Word files, web pages and Markdown. It runs entirely in your browser.</p>
 
 <p align="center">
-  <a href="__LIVE_URL__"><b>Open the app →</b></a> ·
+  <a href="https://aburidashi.kizuna42.workers.dev"><b>Open the app →</b></a> ·
   <a href="README.ja.md">日本語</a> ·
   <a href="docs/DESIGN.md">Design</a>
 </p>
@@ -95,8 +95,19 @@ pnpm dev          # http://localhost:5173
 pnpm verify       # lint, typecheck, unit tests, build, E2E
 ```
 
-<!-- biome-ignore format: placeholder, filled in after deploy -->
-Stack: TypeScript 7, Vite 8, Preact 11 with signals, pdf.js 6.5, Vitest, Playwright and Biome. __TEST_COUNTS__
+Stack: TypeScript 7, Vite 8, Preact 11 with signals, pdf.js 6.5, Vitest, Playwright and Biome. Tests: 874 unit tests for the detection core, 117 for the web app, and 50 Playwright end-to-end tests that run against both `vite preview` and the live deployment (`pnpm e2e:live`).
+
+### Continuous integration
+
+The GitHub Actions workflow lives at [`docs/ci/ci.yml`](docs/ci/ci.yml) (lint, typecheck, unit tests, build, E2E). It was committed outside `.github/workflows/` because the token that pushed this repository cannot create workflows. To turn it on, give the GitHub CLI the `workflow` scope and move the file:
+
+```bash
+gh auth refresh -h github.com -s workflow
+```
+
+```bash
+mkdir -p .github/workflows && git mv docs/ci/ci.yml .github/workflows/ci.yml && git commit -m "ci: enable GitHub Actions" && git push
+```
 
 ### Deploy
 

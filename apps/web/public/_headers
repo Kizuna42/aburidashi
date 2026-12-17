@@ -9,6 +9,7 @@
   Strict-Transport-Security: max-age=31536000
   X-Frame-Options: DENY
   X-DNS-Prefetch-Control: off
+  NEL: {"max_age":0}
 
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
