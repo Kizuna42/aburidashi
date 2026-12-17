@@ -1,0 +1,116 @@
+:root {
+  color-scheme: light dark;
+
+  --paper: #f7f3ea;
+  --paper-raised: #fdfaf4;
+  --paper-sunk: #efe8da;
+  --paper-deep: #e7dfcd;
+  --sheet: #fffdf8;
+  --ink: #1d1a16;
+  --ink-soft: #4b443b;
+  --ink-muted: #6b6255;
+  --rule: #d9d0bf;
+  --rule-strong: #b8ab94;
+
+  --reveal: #7a3b12;
+  --heat-1: #ffb347;
+  --heat-2: #e4572e;
+  --heat-3: #7a3b12;
+  --heat: linear-gradient(90deg, var(--heat-1), var(--heat-2) 58%, var(--heat-3));
+  --heat-soft: color-mix(in oklab, var(--heat-1) 22%, transparent);
+
+  /* Severity: fill colours from the design system, -ink variants keep 4.5:1 on paper. */
+  --sev-critical: #b3261e;
+  --sev-high: #d4572a;
+  --sev-medium: #b8860b;
+  --sev-info: #5f6b7a;
+  --sev-critical-ink: #b3261e;
+  --sev-high-ink: #a8411b;
+  --sev-medium-ink: #7d5a06;
+  --sev-info-ink: #55606e;
+  --sev-critical-bg: color-mix(in oklab, var(--sev-critical) 9%, var(--paper-raised));
+  --sev-high-bg: color-mix(in oklab, var(--sev-high) 10%, var(--paper-raised));
+  --sev-medium-bg: color-mix(in oklab, var(--sev-medium) 12%, var(--paper-raised));
+  --sev-info-bg: color-mix(in oklab, var(--sev-info) 9%, var(--paper-raised));
+
+  /* The scanned page is always paper-white, whatever the theme. */
+  --page-ink: #1d1a16;
+  --page-scorch: #7a3b12;
+  --page-alert: #b3261e;
+
+  --focus: #1d1a16;
+  --ok: #3d6b4f;
+
+  --font-mincho:
+    "Hiragino Mincho ProN", "Hiragino Mincho Pro", "Yu Mincho", YuMincho, "Noto Serif JP",
+    "Noto Serif CJK JP", serif;
+  --font-sans:
+    system-ui, -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP",
+    "Yu Gothic UI", "Meiryo", sans-serif;
+  --font-mono:
+    ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+
+  --radius-s: 4px;
+  --radius: 8px;
+  --radius-l: 14px;
+  --shadow-1: 0 1px 0 rgb(60 40 20 / 0.05), 0 1px 3px rgb(60 40 20 / 0.06);
+  --shadow-2: 0 1px 0 rgb(60 40 20 / 0.04), 0 14px 34px -14px rgb(60 40 20 / 0.28);
+  --shadow-sheet:
+    0 1px 1px rgb(60 40 20 / 0.08), 0 8px 18px -6px rgb(60 40 20 / 0.16),
+    0 30px 60px -30px rgb(60 40 20 / 0.3);
+
+  --header-h: 60px;
+  --gutter: clamp(16px, 4vw, 40px);
+  --wide: 1240px;
+  --measure: 40em;
+  --ease: cubic-bezier(0.2, 0.7, 0.1, 1);
+  --sweep-duration: 1.2s;
+
+  --paper-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .25 0 0 0 0 .12 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.32'/%3E%3C/svg%3E");
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #16130f;
+    --paper-raised: #1e1a15;
+    --paper-sunk: #110f0c;
+    --paper-deep: #29231c;
+    --sheet: #fffdf8;
+    --ink: #efe6d6;
+    --ink-soft: #cfc4b2;
+    --ink-muted: #a3978a;
+    --rule: #3a332a;
+    --rule-strong: #5a4f41;
+
+    --reveal: #ffb347;
+    --heat-soft: color-mix(in oklab, var(--heat-1) 16%, transparent);
+
+    --sev-critical: #e5493d;
+    --sev-high: #f07a45;
+    --sev-medium: #d9a521;
+    --sev-info: #8f9aa8;
+    --sev-critical-ink: #ff8a7a;
+    --sev-high-ink: #ff9e6e;
+    --sev-medium-ink: #e2b33c;
+    --sev-info-ink: #a7b1be;
+    --sev-critical-bg: color-mix(in oklab, var(--sev-critical) 14%, var(--paper-raised));
+    --sev-high-bg: color-mix(in oklab, var(--sev-high) 13%, var(--paper-raised));
+    --sev-medium-bg: color-mix(in oklab, var(--sev-medium) 12%, var(--paper-raised));
+    --sev-info-bg: color-mix(in oklab, var(--sev-info) 12%, var(--paper-raised));
+
+    --focus: #ffb347;
+    --ok: #8cc29f;
+
+    --shadow-1: 0 1px 0 rgb(0 0 0 / 0.3), 0 1px 3px rgb(0 0 0 / 0.3);
+    --shadow-2: 0 1px 0 rgb(0 0 0 / 0.3), 0 16px 36px -14px rgb(0 0 0 / 0.7);
+    --shadow-sheet:
+      0 1px 1px rgb(0 0 0 / 0.4), 0 10px 24px -8px rgb(0 0 0 / 0.55),
+      0 34px 70px -30px rgb(0 0 0 / 0.8);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --sweep-duration: 0s;
+  }
+}

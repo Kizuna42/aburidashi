@@ -1,3 +1,8 @@
-:root {
-  color-scheme: light dark;
-}
+@import "./styles/tokens.css";
+@import "./styles/base.css";
+@import "./styles/controls.css";
+@import "./styles/shell.css";
+@import "./styles/home.css";
+@import "./styles/result.css";
+@import "./styles/xray.css";
+@import "./styles/doc.css";

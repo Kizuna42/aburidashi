@@ -1,4 +1,29 @@
-import type { Finding, Rect } from '../types';
+import { matchPhrases } from '../phrases';
+import { rate } from '../severity';
+import type { Finding, Hiddenness, Location, Rect, Technique } from '../types';
+import { findBidiSpans } from './bidi';
+import {
+  BOM,
+  BRAILLE_BLANK,
+  CANCEL_TAG,
+  type CharClass,
+  classify,
+  codePointAt,
+  codePointBefore,
+  codePoints,
+  codepointList,
+  isAsciiOrCjkLetter,
+  isBraillePattern,
+  isHan,
+  isHangulJamo,
+  isLegitVariation,
+  isMongolian,
+  nonSpaceLength,
+  rendersBlank,
+  SOFT_HYPHEN,
+  WAVING_BLACK_FLAG,
+} from './chars';
+import { LineIndex } from './lines';
 
 export interface UnicodeScanContext {
   idFactory: () => string;
@@ -11,6 +36,29 @@ export interface UnicodeScanContext {
   withLineColumn?: boolean;
 }
 
+/** Visible characters of context kept on each side of a run in Finding.text. */
+const CONTEXT_CHARS = 20;
+
+interface Run {
+  cls: Exclude<CharClass, 'bidi'>;
+  start: number;
+  end: number;
+  cps: number[];
+}
+
+interface Detection {
+  technique: Technique;
+  hiddenness: Hiddenness;
+  start: number;
+  end: number;
+  /** Code points reported as evidence. */
+  cps: number[];
+  decoded?: string;
+  /** Matched against the phrase dictionary when nothing was decoded. */
+  payload: string;
+  textLength: number;
+}
+
 /**
  * Finds invisible-character techniques in a string and returns rated Findings
  * (technique: tag-chars | vs-smuggling | zero-width | bidi-control | invisible-format | ivs-legit).
@@ -18,38 +66,367 @@ export interface UnicodeScanContext {
  * of visible context on each side; Finding.decoded holds the decoded payload when there is one.
  * Japanese: an ideographic variation selector (U+E0100–E01EF or U+FE00–FE0F) right after a Han ideograph
  * is 'ivs-legit' (info). Full-width spaces (U+3000) and full-width ASCII are NOT findings.
+ * Line/column (withLineColumn) are relative to the given text; offsets add baseOffset.
  */
 export function scanUnicode(text: string, ctx: UnicodeScanContext): Finding[] {
-  throw new Error('not implemented');
+  const detections: Detection[] = [];
+  for (const run of collectRuns(text)) {
+    const d = judgeRun(text, run);
+    if (d) detections.push(d);
+  }
+  for (const span of findBidiSpans(text)) {
+    if (!span.reorders) continue;
+    const payload = text.slice(span.start, span.end);
+    detections.push({
+      technique: 'bidi-control',
+      hiddenness: 'likely',
+      start: span.start,
+      end: span.end,
+      cps: span.controls.map((i) => text.charCodeAt(i)),
+      payload,
+      textLength: nonSpaceLength(stripInvisible(payload)),
+    });
+  }
+  detections.sort((a, b) => a.start - b.start || b.end - a.end);
+  const lines = ctx.withLineColumn ? new LineIndex(text) : undefined;
+  return detections.map((d) => toFinding(text, d, ctx, lines));
 }
 
-/** U+E0001..E007F → ASCII (U+E0020 → ' ', U+E0041 → 'A'); other chars dropped. */
-export function decodeTagChars(s: string): string {
-  throw new Error('not implemented');
+function collectRuns(text: string): Run[] {
+  const runs: Run[] = [];
+  let run: Run | null = null;
+  for (let i = 0; i < text.length; ) {
+    const unit = text.charCodeAt(i);
+    if (unit < 0xad) {
+      i++;
+      continue;
+    }
+    const cp = text.codePointAt(i) ?? unit;
+    const size = cp > 0xffff ? 2 : 1;
+    const cls = classify(cp);
+    if (cls !== null && cls !== 'bidi') {
+      if (run && run.cls === cls && run.end === i) {
+        run.end = i + size;
+        run.cps.push(cp);
+      } else {
+        run = { cls, start: i, end: i + size, cps: [cp] };
+        runs.push(run);
+      }
+    }
+    i += size;
+  }
+  return runs;
 }
+
+function judgeRun(text: string, run: Run): Detection | null {
+  switch (run.cls) {
+    case 'tag':
+      return judgeTags(text, run);
+    case 'vs':
+      return judgeSelectors(text, run);
+    case 'zw':
+      return judgeZeroWidth(text, run);
+    case 'format':
+      return judgeFormat(text, run);
+  }
+}
+
+/** RGI subdivision flags: U+1F3F4, tag letters/digits, CANCEL TAG (e.g. England = "gbeng"). */
+function isEmojiTagSequence(base: number, cps: readonly number[]): boolean {
+  if (base !== WAVING_BLACK_FLAG || cps.length < 2 || cps.length > 8) return false;
+  if (cps.at(-1) !== CANCEL_TAG) return false;
+  return cps
+    .slice(0, -1)
+    .every((cp) => (cp >= 0xe0061 && cp <= 0xe007a) || (cp >= 0xe0030 && cp <= 0xe0039));
+}
+
+function judgeTags(text: string, run: Run): Detection | null {
+  if (isEmojiTagSequence(codePointBefore(text, run.start), run.cps)) return null;
+  const decoded = decodeTagChars(text.slice(run.start, run.end));
+  return detection(text, run, 'tag-chars', 'certain', decoded || undefined);
+}
+
+function judgeSelectors(text: string, run: Run): Detection | null {
+  const base = codePointBefore(text, run.start);
+  const first = run.cps[0] ?? 0;
+  const firstLegit = isLegitVariation(base, first);
+  const strays = run.cps.length - (firstLegit ? 1 : 0);
+  if (strays === 0) {
+    return isHan(base) ? detection(text, run, 'ivs-legit', 'possible') : null;
+  }
+  if (strays === 1) return detection(text, run, 'invisible-format', 'certain');
+  const candidates = [text.slice(run.start, run.end)];
+  if (firstLegit) candidates.push(text.slice(run.start + (first > 0xffff ? 2 : 1), run.end));
+  return detection(text, run, 'vs-smuggling', 'certain', bestDecoding(candidates));
+}
+
+function bestDecoding(candidates: readonly string[]): string | undefined {
+  let best: string | undefined;
+  let bestScore = 0;
+  for (const c of candidates) {
+    const decoded = decodeVariationSelectors(c);
+    if (decoded === null) continue;
+    const score = printableRatio(decoded);
+    if (score > bestScore) {
+      best = decoded;
+      bestScore = score;
+    }
+  }
+  return bestScore >= 0.6 ? best : undefined;
+}
+
+function judgeZeroWidth(text: string, run: Run): Detection | null {
+  let { start, cps } = run;
+  if (start === 0 && cps[0] === BOM) {
+    start = 1;
+    cps = cps.slice(1);
+  }
+  if (cps.length === 0) return null;
+  if (cps.length === 1) {
+    const before = codePointBefore(text, start);
+    const after = codePointAt(text, run.end);
+    if (!isAsciiOrCjkLetter(before) || !isAsciiOrCjkLetter(after)) return null;
+  }
+  const trimmed: Run = { ...run, start, cps };
+  const decoded = decodeZeroWidth(text.slice(start, run.end)) ?? undefined;
+  return detection(text, trimmed, 'zero-width', 'certain', decoded);
+}
+
+function judgeFormat(text: string, run: Run): Detection | null {
+  const before = codePointBefore(text, run.start);
+  const after = codePointAt(text, run.end);
+  const only = (pred: (cp: number) => boolean): boolean => run.cps.every(pred);
+  if (run.cps.length === 1) {
+    const cp = run.cps[0] ?? 0;
+    if (cp === SOFT_HYPHEN || cp === BRAILLE_BLANK) return null;
+    if ((cp === 0x115f || cp === 0x1160) && (isHangulJamo(before) || isHangulJamo(after)))
+      return null;
+    if (cp >= 0x180b && cp <= 0x180f && isMongolian(before)) return null;
+  }
+  if (only((cp) => cp === BRAILLE_BLANK) && (isBraillePattern(before) || isBraillePattern(after)))
+    return null;
+  if (only((cp) => cp === 0x115f || cp === 0x1160) && (isHangulJamo(before) || isHangulJamo(after)))
+    return null;
+  return detection(text, run, 'invisible-format', only(rendersBlank) ? 'likely' : 'certain');
+}
+
+function detection(
+  text: string,
+  run: Run,
+  technique: Technique,
+  hiddenness: Hiddenness,
+  decoded?: string,
+): Detection {
+  const d: Detection = {
+    technique,
+    hiddenness,
+    start: run.start,
+    end: run.end,
+    cps: run.cps,
+    payload: text.slice(run.start, run.end),
+    textLength: decoded ? nonSpaceLength(decoded) : run.cps.length,
+  };
+  if (decoded) d.decoded = decoded;
+  return d;
+}
+
+function toFinding(
+  text: string,
+  d: Detection,
+  ctx: UnicodeScanContext,
+  lines: LineIndex | undefined,
+): Finding {
+  const phraseHits = matchPhrases(d.decoded ?? d.payload);
+  const rating = rate({
+    technique: d.technique,
+    hiddenness: d.hiddenness,
+    phraseHits,
+    textLength: d.textLength,
+  });
+  const location: Location = {};
+  if (ctx.part !== undefined) location.part = ctx.part;
+  if (ctx.page !== undefined) location.page = ctx.page;
+  if (ctx.rect !== undefined) location.rect = ctx.rect;
+  location.offset = (ctx.baseOffset ?? 0) + d.start;
+  location.length = d.end - d.start;
+  if (lines) Object.assign(location, lines.at(d.start));
+  const finding: Finding = {
+    id: ctx.idFactory(),
+    technique: d.technique,
+    severity: rating.severity,
+    hiddenness: d.hiddenness,
+    score: rating.score,
+    location,
+    text: contextBefore(text, d.start) + text.slice(d.start, d.end) + contextAfter(text, d.end),
+    evidence: [
+      { method: 'codepoint', metrics: { codepoints: codepointList(d.cps), count: d.cps.length } },
+    ],
+    phraseHits,
+    notes: rating.notes,
+  };
+  if (d.decoded !== undefined) finding.decoded = d.decoded;
+  return finding;
+}
+
+const isLineBreak = (cp: number): boolean => cp === 0x0a || cp === 0x0d;
+
+/** Up to CONTEXT_CHARS visible code points before start, stopping at a line break. */
+function contextBefore(text: string, start: number): string {
+  let i = start;
+  let visible = 0;
+  for (let steps = 0; i > 0 && visible < CONTEXT_CHARS && steps < CONTEXT_CHARS * 4; steps++) {
+    const cp = codePointBefore(text, i);
+    if (isLineBreak(cp)) break;
+    i -= cp > 0xffff ? 2 : 1;
+    if (classify(cp) === null) visible++;
+  }
+  return text.slice(i, start);
+}
+
+function contextAfter(text: string, end: number): string {
+  let i = end;
+  let visible = 0;
+  for (
+    let steps = 0;
+    i < text.length && visible < CONTEXT_CHARS && steps < CONTEXT_CHARS * 4;
+    steps++
+  ) {
+    const cp = codePointAt(text, i);
+    if (isLineBreak(cp)) break;
+    i += cp > 0xffff ? 2 : 1;
+    if (classify(cp) === null) visible++;
+  }
+  return text.slice(end, i);
+}
+
+/**
+ * Unicode Tag characters → ASCII: U+E0020–E007E map to ' '–'~' (U+E0041 → 'A'), the tag forms of TAB, LF and
+ * CR map to whitespace (encoders such as "ASCII Smuggler" use them), every other character is dropped
+ * (including U+E0001 LANGUAGE TAG and U+E007F CANCEL TAG).
+ */
+export function decodeTagChars(s: string): string {
+  let out = '';
+  for (const cp of codePoints(s)) {
+    const ascii = cp - 0xe0000;
+    if ((ascii >= 0x20 && ascii <= 0x7e) || ascii === 0x09 || ascii === 0x0a || ascii === 0x0d) {
+      out += String.fromCharCode(ascii);
+    }
+  }
+  return out;
+}
+
+const LENIENT_UTF8 = new TextDecoder('utf-8');
+const STRICT_UTF8 = new TextDecoder('utf-8', { fatal: true });
 
 /**
  * Variation-selector byte smuggling: VS1–16 (U+FE00–FE0F) encode bytes 0–15, VS17–256 (U+E0100–E01EF)
  * encode bytes 16–255. Returns the UTF-8 decoded string, or null when fewer than 2 selectors are present.
+ * Other characters are ignored; invalid UTF-8 decodes to U+FFFD.
  */
 export function decodeVariationSelectors(s: string): string | null {
-  throw new Error('not implemented');
+  const bytes: number[] = [];
+  for (const cp of codePoints(s)) {
+    if (cp >= 0xfe00 && cp <= 0xfe0f) bytes.push(cp - 0xfe00);
+    else if (cp >= 0xe0100 && cp <= 0xe01ef) bytes.push(cp - 0xe0100 + 16);
+  }
+  if (bytes.length < 2) return null;
+  return LENIENT_UTF8.decode(Uint8Array.from(bytes));
 }
+
+/** [zero, one] bit symbols, tried in order. */
+const ZERO_WIDTH_SCHEMES: readonly (readonly [number, number])[] = [
+  [0x200b, 0x200c],
+  [0x200c, 0x200d],
+];
 
 /**
  * Zero-width binary: ZWSP/ZWNJ (and variants) as bits. Tries common schemes
  * (U+200B=0/U+200C=1 and U+200C=0/U+200D=1, 8 bits per char) and returns printable UTF-8 text or null.
+ * A third zero-width character, when present, is read as a separator: groups that are multiples of 8 bits
+ * are bytes, shorter groups are one code point each.
  */
 export function decodeZeroWidth(s: string): string | null {
-  throw new Error('not implemented');
+  const cps = codePoints(s).filter((cp) => classify(cp) === 'zw');
+  if (cps.length < 8) return null;
+  for (const [zero, one] of ZERO_WIDTH_SCHEMES) {
+    const decoded = decodeBits(cps, zero, one);
+    if (decoded !== null && isPrintable(decoded)) return decoded;
+  }
+  return null;
 }
 
-/** Removes every invisible / format character (but keeps legit IVS after Han ideographs). */
+function decodeBits(cps: readonly number[], zero: number, one: number): string | null {
+  const separators = new Set(cps.filter((cp) => cp !== zero && cp !== one));
+  if (separators.size > 1) return null;
+  const groups: string[] = [];
+  let bits = '';
+  for (const cp of cps) {
+    if (cp === zero) bits += '0';
+    else if (cp === one) bits += '1';
+    else if (bits) {
+      groups.push(bits);
+      bits = '';
+    }
+  }
+  if (bits) groups.push(bits);
+  if (groups.length === 0) return null;
+  if (groups.every((g) => g.length % 8 === 0)) return utf8FromBits(groups.join(''));
+  if (separators.size === 0 || !groups.every((g) => g.length <= 21)) return null;
+  let out = '';
+  for (const g of groups) {
+    const p = Number.parseInt(g, 2);
+    if (p > 0x10ffff || (p >= 0xd800 && p <= 0xdfff)) return null;
+    out += String.fromCodePoint(p);
+  }
+  return out;
+}
+
+function utf8FromBits(bits: string): string | null {
+  const bytes = new Uint8Array(bits.length / 8);
+  for (let k = 0; k < bytes.length; k++)
+    bytes[k] = Number.parseInt(bits.slice(k * 8, k * 8 + 8), 2);
+  try {
+    return STRICT_UTF8.decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
+/** Control, format, unassigned and private-use characters other than TAB, LF and CR. */
+const UNPRINTABLE = /[^\P{C}\t\n\r]/u;
+const REPLACEMENT_CHAR = String.fromCodePoint(0xfffd);
+
+function isPrintable(s: string): boolean {
+  return /[\p{L}\p{N}]/u.test(s) && !UNPRINTABLE.test(s) && !s.includes(REPLACEMENT_CHAR);
+}
+
+function printableRatio(s: string): number {
+  const chars = [...s];
+  if (chars.length === 0) return 0;
+  const ok = chars.filter((ch) => ch !== REPLACEMENT_CHAR && !UNPRINTABLE.test(ch)).length;
+  return ok / chars.length;
+}
+
+/**
+ * Removes every invisible / format character (but keeps legit IVS after Han ideographs).
+ * The braille blank U+2800 is kept: it renders as a space-like cell.
+ */
 export function stripInvisible(s: string): string {
-  throw new Error('not implemented');
+  let out = '';
+  let prev = -1;
+  for (let i = 0; i < s.length; ) {
+    const cp = s.codePointAt(i) ?? 0;
+    const size = cp > 0xffff ? 2 : 1;
+    const cls = classify(cp);
+    const keep = cls === null || cp === BRAILLE_BLANK || (cls === 'vs' && prev >= 0 && isHan(prev));
+    if (keep) out += s.slice(i, i + size);
+    prev = cls === null ? cp : -1;
+    i += size;
+  }
+  return out;
 }
 
-/** 1-based line/column of a UTF-16 offset. */
+/** 1-based line/column of a UTF-16 offset. Columns count code points; LF, CRLF and CR end a line. */
 export function lineColumnAt(text: string, offset: number): { line: number; column: number } {
-  throw new Error('not implemented');
+  return new LineIndex(text).at(offset);
 }

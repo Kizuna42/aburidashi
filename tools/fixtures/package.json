@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "gen": "node src/gen.ts",
+    "verify": "node src/verify.ts",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {

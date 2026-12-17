@@ -2,14 +2,32 @@
 <html lang="ja">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Aburidashi — AIにだけ見える文字を、あぶり出す。</title>
-    <meta name="description" content="PDF・Word・HTML・Markdown に仕込まれた「人には見えず、AI だけが読む指示」を、アップロードせずにブラウザ内で浮かび上がらせる検査ツール。" />
+    <meta
+      name="description"
+      content="PDF・Word・HTML・Markdown に仕込まれた「人には見えず、AI だけが読む指示」を、アップロードせずにブラウザ内で浮かび上がらせる検査ツール。"
+    />
     <meta name="color-scheme" content="light dark" />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta name="theme-color" content="#f7f3ea" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#16130f" media="(prefers-color-scheme: dark)" />
+    <meta name="referrer" content="no-referrer" />
+    <meta property="og:title" content="Aburidashi — AIにだけ見える文字を、あぶり出す。" />
+    <meta
+      property="og:description"
+      content="Reveal the ink only AI can read: hidden prompt injections in PDF, DOCX, HTML and Markdown, shown on the page. Runs entirely in your browser."
+    />
+    <meta property="og:type" content="website" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='h' x1='0' y1='1' x2='0' y2='0'%3E%3Cstop offset='0' stop-color='%23e4572e'/%3E%3Cstop offset='.55' stop-color='%23ffb347' stop-opacity='.55'/%3E%3Cstop offset='1' stop-color='%23ffb347' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='5' y='2' width='22' height='28' rx='3' fill='%23f7f3ea'/%3E%3Crect x='5' y='13' width='22' height='17' rx='3' fill='url(%23h)'/%3E%3Cpath d='M10 8h12M10 12.5h8' stroke='%231d1a16' stroke-opacity='.35' stroke-width='2' stroke-linecap='round'/%3E%3Cpath d='M10 19.5h12M10 24h9' stroke='%237a3b12' stroke-width='2.4' stroke-linecap='round'/%3E%3Crect x='5' y='2' width='22' height='28' rx='3' fill='none' stroke='%231d1a16' stroke-width='1.8'/%3E%3C/svg%3E" />
   </head>
   <body>
     <div id="app"></div>
+    <noscript>
+      <p style="font-family: system-ui, sans-serif; padding: 2rem; max-width: 40rem">
+        Aburidashi はブラウザ内で動くため JavaScript が必要です。ファイルはどこにも送られません。<br />
+        Aburidashi runs entirely in your browser and needs JavaScript. Your files are never uploaded.
+      </p>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

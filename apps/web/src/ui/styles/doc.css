@@ -1,0 +1,392 @@
+.doc-page {
+  display: grid;
+  gap: clamp(32px, 5vw, 64px);
+  max-width: var(--wide);
+  margin: 0 auto;
+  padding: clamp(36px, 6vw, 80px) var(--gutter) 0;
+}
+
+.doc-head {
+  display: grid;
+  gap: 0.25rem;
+  max-width: 46rem;
+}
+
+.doc-head h1 {
+  font-size: clamp(2rem, 1.2rem + 2.6vw, 3.1rem);
+  line-height: 1.3;
+}
+
+.doc-lead {
+  margin-top: 1rem;
+  color: var(--ink-soft);
+  font-size: clamp(1rem, 0.95rem + 0.3vw, 1.12rem);
+  line-height: 1.95;
+}
+
+:lang(en) .doc-lead {
+  line-height: 1.7;
+}
+
+.doc-page > .diff-diagram {
+  padding: clamp(24px, 4vw, 44px) var(--gutter);
+  border-radius: var(--radius-l);
+  background: var(--paper-deep);
+}
+
+.doc-layout {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: clamp(24px, 5vw, 72px);
+  align-items: start;
+}
+
+.doc-toc {
+  position: sticky;
+  top: calc(var(--header-h) + 24px);
+  display: grid;
+  gap: 0.5rem;
+  font-size: 0.86rem;
+}
+
+.doc-toc__title {
+  color: var(--ink-muted);
+  font-size: 0.74rem;
+  font-weight: 650;
+  letter-spacing: 0.12em;
+}
+
+.doc-toc ol {
+  display: grid;
+  gap: 0.15rem;
+  list-style: none;
+  counter-reset: toc;
+  border-left: 1px solid var(--rule);
+}
+
+.doc-toc li {
+  counter-increment: toc;
+}
+
+.doc-toc a {
+  display: flex;
+  gap: 0.6rem;
+  padding: 0.3rem 0 0.3rem 0.85rem;
+  margin-left: -1px;
+  border-left: 2px solid transparent;
+  color: var(--ink-soft);
+  line-height: 1.5;
+  text-decoration: none;
+}
+
+.doc-toc a::before {
+  flex: none;
+  content: counter(toc, decimal-leading-zero);
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  line-height: 1.9;
+}
+
+.doc-toc a:hover {
+  border-left-color: var(--heat-2);
+  color: var(--ink);
+}
+
+.doc-body {
+  display: grid;
+  gap: clamp(40px, 5vw, 64px);
+  max-width: var(--measure);
+}
+
+.doc-section {
+  display: grid;
+  gap: 1rem;
+  scroll-margin-top: calc(var(--header-h) + 24px);
+}
+
+.doc-section h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 0.9rem;
+  font-size: clamp(1.4rem, 1.1rem + 1vw, 1.85rem);
+}
+
+.doc-section__n {
+  color: var(--reveal);
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.doc-section p {
+  line-height: 2;
+}
+
+:lang(en) .doc-section p {
+  line-height: 1.75;
+}
+
+.doc-section strong {
+  background: linear-gradient(transparent 64%, var(--heat-soft) 64%);
+}
+
+.doc-note {
+  color: var(--ink-soft);
+  font-size: 0.92rem;
+}
+
+.doc-list {
+  display: grid;
+  gap: 0.55rem;
+  padding-left: 1.25rem;
+}
+
+.doc-list li::marker {
+  color: var(--reveal);
+}
+
+.pull-quote {
+  margin: 0.5rem 0 0;
+  padding: 1.1rem 0 1.1rem 1.4rem;
+  border-left: 3px solid transparent;
+  border-image: var(--heat) 1;
+  font-family: var(--font-mincho);
+  font-size: clamp(1.25rem, 1rem + 1vw, 1.6rem);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.6;
+}
+
+.doc-section--ethics {
+  padding: clamp(20px, 3vw, 32px);
+  margin-inline: calc(clamp(20px, 3vw, 32px) * -1);
+  border-radius: var(--radius-l);
+  background: var(--paper-raised);
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+
+/* Tables */
+.table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-l);
+  background: var(--paper-raised);
+}
+
+.table-scroll table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.table-scroll caption {
+  padding: 0.85rem 1rem 0.25rem;
+  color: var(--ink-muted);
+  font-size: 0.78rem;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-align: start;
+}
+
+.table-scroll th,
+.table-scroll td {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--rule);
+  text-align: start;
+  vertical-align: top;
+}
+
+.table-scroll tr:last-child > * {
+  border-bottom: 0;
+}
+
+.table-scroll thead th {
+  color: var(--ink-soft);
+  font-size: 0.78rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  background: var(--paper-sunk);
+}
+
+.table-scroll tbody th {
+  font-weight: 400;
+}
+
+.cov-table td {
+  text-align: center;
+  vertical-align: middle;
+}
+
+.cov-table tbody th {
+  min-width: 15rem;
+}
+
+.cov-table thead th:not(:first-child) {
+  text-align: center;
+}
+
+.cov-table__label {
+  display: block;
+  font-weight: 650;
+}
+
+.cov-table__detail {
+  display: block;
+  margin-top: 0.15rem;
+  color: var(--ink-muted);
+  font-size: 0.8rem;
+  line-height: 1.65;
+}
+
+.cov-mark {
+  font-size: 1.05rem;
+  line-height: 1;
+}
+
+.cov-mark--yes {
+  color: var(--ok);
+}
+
+.cov-mark--part {
+  color: var(--sev-medium-ink);
+}
+
+.cov-mark--no {
+  color: var(--sev-critical-ink);
+}
+
+.cov-mark--na {
+  color: var(--ink-muted);
+}
+
+.cov-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  list-style: none;
+  color: var(--ink-soft);
+  font-size: 0.8rem;
+}
+
+.cov-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.sev-table th[scope="row"] {
+  font-weight: 650;
+}
+
+.sev-cell {
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.sev-cell .sev-glyph {
+  display: inline-block;
+  margin-right: 0.4rem;
+  vertical-align: -0.05em;
+}
+
+.sev-cell--critical {
+  background: var(--sev-critical-bg);
+  color: var(--sev-critical-ink);
+}
+.sev-cell--high {
+  background: var(--sev-high-bg);
+  color: var(--sev-high-ink);
+}
+.sev-cell--medium {
+  background: var(--sev-medium-bg);
+  color: var(--sev-medium-ink);
+}
+.sev-cell--info {
+  background: var(--sev-info-bg);
+  color: var(--sev-info-ink);
+}
+
+.kv-table td {
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.tech-groups {
+  columns: 2 320px;
+  column-gap: 20px;
+}
+
+.tech-group {
+  display: grid;
+  align-content: start;
+  margin-bottom: 20px;
+  break-inside: avoid;
+  gap: 0.75rem;
+  padding: 1.25rem 1.35rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-l);
+  background: var(--paper-raised);
+}
+
+.tech-group h3 {
+  font-family: var(--font-mincho);
+  font-size: 1.1rem;
+}
+
+.tech-list {
+  display: grid;
+  gap: 0.7rem;
+  margin: 0;
+}
+
+.tech-list dt {
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+.tech-list dd {
+  margin: 0.1rem 0 0;
+  color: var(--ink-soft);
+  font-size: 0.82rem;
+  line-height: 1.7;
+}
+
+.coverage .doc-section {
+  max-width: none;
+}
+
+.coverage .doc-section > p,
+.coverage .doc-section > .doc-list,
+.coverage .doc-section > .callout {
+  max-width: var(--measure);
+}
+
+.not-found {
+  min-height: 50vh;
+}
+
+@media (max-width: 860px) {
+  .doc-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cov-table tbody th {
+    min-width: 11rem;
+  }
+
+  .doc-toc {
+    position: static;
+    padding: 1rem 1.25rem;
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-l);
+    background: var(--paper-raised);
+  }
+
+  .doc-section--ethics {
+    margin-inline: 0;
+  }
+}

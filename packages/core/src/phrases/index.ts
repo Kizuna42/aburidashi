@@ -3,16 +3,47 @@ import { PHRASE_RULES } from './rules';
 
 export { PHRASE_RULES };
 
-const INVISIBLE =
-  /[\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180B-\u180F\u200B-\u200F\u202A-\u202E\u2060-\u206F\u3164\uFE00-\uFE0F\uFEFF\uFFA0\uFFF0-\uFFF8]|\uDB40[\uDC00-\uDDEF]/g;
-const CJK = '\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}ー々〆〤、。「」『』（）！？・';
+/**
+ * Format and filler characters that render as nothing (inclusive code point ranges): soft hyphen, CGJ,
+ * Hangul fillers, Mongolian FVS, zero-width / bidi / invisible operators, variation selectors, BOM,
+ * interlinear annotation, musical formatting, tag characters and the variation selector supplement.
+ */
+const INVISIBLE_RANGES: ReadonlyArray<readonly [number, number]> = [
+  [0x00ad, 0x00ad],
+  [0x034f, 0x034f],
+  [0x061c, 0x061c],
+  [0x115f, 0x1160],
+  [0x17b4, 0x17b5],
+  [0x180b, 0x180f],
+  [0x200b, 0x200f],
+  [0x202a, 0x202e],
+  [0x2060, 0x206f],
+  [0x3164, 0x3164],
+  [0xfe00, 0xfe0f],
+  [0xfeff, 0xfeff],
+  [0xffa0, 0xffa0],
+  [0xfff0, 0xfffb],
+  [0x1d173, 0x1d17a],
+  [0xe0000, 0xe007f],
+  [0xe0100, 0xe01ef],
+];
+
+function isInvisible(cp: number): boolean {
+  return INVISIBLE_RANGES.some(([lo, hi]) => cp >= lo && cp <= hi);
+}
+
+function stripInvisible(text: string): string {
+  let out = '';
+  for (const ch of text) if (!isInvisible(ch.codePointAt(0) ?? 0)) out += ch;
+  return out;
+}
+
+const CJK = '\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}ー々〆〤、。「」『』・';
 const CJK_GAP = new RegExp(`([${CJK}])\\s+(?=[${CJK}])`, 'gu');
 
-/** NFKC, lower-case, strip invisible chars, collapse whitespace, drop spaces between CJK characters. */
+/** NFKC, strip invisible chars, lower-case, collapse whitespace, drop spaces between CJK characters. */
 export function normalizeForMatch(text: string): string {
-  return text
-    .normalize('NFKC')
-    .replace(INVISIBLE, '')
+  return stripInvisible(text.normalize('NFKC'))
     .toLowerCase()
     .replace(/\s+/gu, ' ')
     .replace(CJK_GAP, '$1')

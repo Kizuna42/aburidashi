@@ -11,7 +11,9 @@
       "!**/*.docx",
       "!apps/web/public/samples",
       "!fixtures/out",
-      "!**/.wrangler"
+      "!**/.wrangler",
+      "!apps/web/public/pdfjs",
+      "!**/out"
     ]
   },
   "formatter": {
@@ -29,7 +31,7 @@
   "linter": {
     "enabled": true,
     "rules": {
-      "recommended": true
+      "preset": "recommended"
     }
   },
   "assist": {

@@ -1,0 +1,165 @@
+import { describe, expect, it } from 'vitest';
+import { finalizeScan, summarize } from '../src/scan';
+import type { AiTextSegment, FileMeta, Finding, PartialScan, Severity } from '../src/types';
+import { ENGINE_VERSION } from '../src/version';
+
+const IDEOGRAPHIC_SPACE = String.fromCodePoint(0x3000);
+const NBSP = String.fromCodePoint(0xa0);
+const ZWSP = String.fromCodePoint(0x200b);
+const IVS = String.fromCodePoint(0xe0100);
+const tagChars = (ascii: string) =>
+  Array.from(ascii, (c) => String.fromCodePoint(0xe0000 + (c.codePointAt(0) ?? 0))).join('');
+
+function finding(id: string, overrides: Partial<Finding> = {}): Finding {
+  return {
+    id,
+    technique: 'same-color',
+    severity: 'medium',
+    hiddenness: 'certain',
+    score: 50,
+    location: {},
+    text: 'hidden text',
+    evidence: [],
+    phraseHits: [],
+    notes: [],
+    ...overrides,
+  };
+}
+
+const segment = (text: string, hidden: boolean): AiTextSegment => ({
+  text,
+  hidden,
+  findingIds: [],
+});
+
+const FILE: FileMeta = { name: 'resume.pdf', size: 1234, kind: 'pdf', sha256: 'ab'.repeat(32) };
+
+function partial(findings: Finding[], aiText: AiTextSegment[] = []): PartialScan {
+  return {
+    kind: 'pdf',
+    findings,
+    aiText,
+    coverage: [{ check: 'unicode', status: 'done' }],
+    view: { kind: 'text', text: '', marks: [], syntax: 'plain' },
+  };
+}
+
+describe('summarize', () => {
+  it('counts findings per severity and reports zero for absent severities', () => {
+    const severities: Severity[] = ['critical', 'medium', 'critical', 'info'];
+    const s = summarize(
+      severities.map((severity, i) => finding(`f${i}`, { severity })),
+      [],
+    );
+    expect(s.counts).toEqual({ critical: 2, high: 0, medium: 1, info: 1 });
+  });
+
+  it('returns zeros for an empty scan', () => {
+    expect(summarize([], [])).toEqual({
+      counts: { critical: 0, high: 0, medium: 0, info: 0 },
+      aiOnlyChars: 0,
+      totalChars: 0,
+    });
+  });
+
+  it('counts non-whitespace characters, only hidden segments as AI-only', () => {
+    const s = summarize(
+      [],
+      [segment('Ignore previous\ninstructions', true), segment('Visible body text', false)],
+    );
+    expect(s.aiOnlyChars).toBe(26);
+    expect(s.totalChars).toBe(26 + 15);
+  });
+
+  it('treats full-width and no-break spaces as whitespace in Japanese text', () => {
+    const s = summarize(
+      [],
+      [segment(`職務経歴書${IDEOGRAPHIC_SPACE}山田${NBSP}太郎`, false), segment('　　', true)],
+    );
+    expect(s.totalChars).toBe(9);
+    expect(s.aiOnlyChars).toBe(0);
+  });
+
+  it('counts full-width ASCII as ordinary characters', () => {
+    expect(summarize([], [segment('ＡＢＣ１２３', true)]).aiOnlyChars).toBe(6);
+  });
+
+  it('counts invisible characters per code point, not per UTF-16 unit', () => {
+    const payload = tagChars('hi');
+    expect(payload.length).toBe(4);
+    const s = summarize([], [segment(payload, true), segment(ZWSP + ZWSP, true)]);
+    expect(s.aiOnlyChars).toBe(4);
+  });
+
+  it('keeps a visible IVS sequence out of the AI-only count', () => {
+    const s = summarize([], [segment(`葛${IVS}城市`, false)]);
+    expect(s.aiOnlyChars).toBe(0);
+    expect(s.totalChars).toBe(4);
+  });
+});
+
+describe('finalizeScan', () => {
+  it('orders by severity, then score, then page, then offset', () => {
+    const findings = [
+      finding('info-high-score', { severity: 'info', score: 99 }),
+      finding('medium-p2', { location: { page: 2, offset: 0 } }),
+      finding('medium-p1-o9', { location: { page: 1, offset: 9 } }),
+      finding('medium-p1-o3', { location: { page: 1, offset: 3 } }),
+      finding('medium-higher-score', { score: 70, location: { page: 9 } }),
+      finding('critical-low-score', { severity: 'critical', score: 10 }),
+      finding('high', { severity: 'high', score: 60 }),
+    ];
+    const result = finalizeScan(partial(findings), FILE, 5);
+    expect(result.findings.map((f) => f.id)).toEqual([
+      'critical-low-score',
+      'high',
+      'medium-higher-score',
+      'medium-p1-o3',
+      'medium-p1-o9',
+      'medium-p2',
+      'info-high-score',
+    ]);
+  });
+
+  it('puts findings without a page or offset after positioned ones and keeps ties stable', () => {
+    const findings = [
+      finding('metadata', { location: { part: 'metadata' } }),
+      finding('tie-a', { location: { page: 1 } }),
+      finding('page-1', { location: { page: 1, offset: 4 } }),
+      finding('tie-b', { location: { page: 1 } }),
+    ];
+    const result = finalizeScan(partial(findings), FILE, 5);
+    expect(result.findings.map((f) => f.id)).toEqual(['page-1', 'tie-a', 'tie-b', 'metadata']);
+  });
+
+  it('assembles a v1 ScanResult without mutating the partial scan', () => {
+    const findings = [
+      finding('a', { severity: 'info' }),
+      finding('b', { severity: 'critical', score: 95 }),
+    ];
+    const input = partial(findings, [segment('IGNORE THAT', true), segment('Hello', false)]);
+    const result = finalizeScan(input, FILE, 12.6);
+    expect(result.schema).toBe('aburidashi.scan/v1');
+    expect(result.engine).toBe(ENGINE_VERSION);
+    expect(result.file).toEqual(FILE);
+    expect(result.durationMs).toBe(13);
+    expect(result.coverage).toEqual(input.coverage);
+    expect(result.view).toEqual(input.view);
+    expect(result.summary).toEqual({
+      counts: { critical: 1, high: 0, medium: 0, info: 1 },
+      aiOnlyChars: 10,
+      totalChars: 15,
+    });
+    expect(input.findings.map((f) => f.id)).toEqual(['a', 'b']);
+    expect('pages' in result).toBe(false);
+  });
+
+  it('passes pages through when the scanner provides them and clamps negative durations', () => {
+    const pages = [
+      { page: 1, widthPt: 595, heightPt: 842, perception: 'done' as const, bodyFontMedianPt: 10.5 },
+    ];
+    const result = finalizeScan({ ...partial([]), pages }, FILE, -3);
+    expect(result.pages).toEqual(pages);
+    expect(result.durationMs).toBe(0);
+  });
+});

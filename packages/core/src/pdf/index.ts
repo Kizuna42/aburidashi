@@ -7,5 +7,5 @@ export {
   relativeLuminance,
 } from './ink';
 export { scanPdfMetadata } from './meta';
-export { walkTextOps } from './oplist';
+export { optionalContentKey, walkTextOps } from './oplist';
 export type * from './types';

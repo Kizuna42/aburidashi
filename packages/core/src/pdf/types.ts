@@ -1,6 +1,9 @@
 import type { Rect } from '../types';
 
-/** Numeric OPS codes from pdfjs-dist (pass pdfjs.OPS). Only these are used. */
+/**
+ * Numeric OPS codes from pdfjs-dist (pass pdfjs.OPS). The optional codes refine the walk (effective font
+ * size, pattern/transparent fills, annotation appearance streams, nested marked content) when present.
+ */
 export interface PdfOpsCodes {
   save: number;
   restore: number;
@@ -14,6 +17,16 @@ export interface PdfOpsCodes {
   nextLineSetSpacingShowText: number;
   beginMarkedContentProps?: number;
   endMarkedContent?: number;
+  beginMarkedContent?: number;
+  transform?: number;
+  beginText?: number;
+  setTextMatrix?: number;
+  paintFormXObjectBegin?: number;
+  paintFormXObjectEnd?: number;
+  setFillColorN?: number;
+  setFillTransparent?: number;
+  beginAnnotation?: number;
+  endAnnotation?: number;
 }
 
 /** One text-showing operator with the graphics state it ran under. */
@@ -23,14 +36,18 @@ export interface TextOp {
   text: string;
   /** '#rrggbb' or null when unknown (pattern fills etc.). */
   fill: string | null;
-  /** Fill alpha (ExtGState /ca), 1 when unset. */
+  /** Fill alpha (ExtGState /ca), 1 when unset; 0 for a transparent fill colour. */
   alpha: number;
   /** Text render mode 0..7 (3 = invisible). */
   renderMode: number;
+  /** Effective font size in points (Tf size scaled by the text matrix and CTM when those ops are known). */
   fontSizePt: number;
   /** Page-space rect from pdf.js recordedBBoxes; null when nothing was painted. */
   rect: Rect | null;
-  /** Optional-content (layer) id when inside a marked-content OC section. */
+  /**
+   * Optional-content keys (see optionalContentKey) of every enclosing marked-content OC section, outermost
+   * first, separated by single spaces. Absent outside OC sections.
+   */
   ocId?: string;
 }
 
@@ -65,6 +82,18 @@ export interface PdfTextItem {
   ink: InkStats | null;
   /** Marked-content optional-content id when known. */
   ocId?: string;
+  /**
+   * Mean colour ('#rrggbb') of the normal render inside rect, for pages without perception (ink === null):
+   * the structural same-colour rule compares the fill with it instead of assuming white paper.
+   */
+  bg?: string;
+  /** pdf.js hasEOL: a line break follows this item in reading order. */
+  eol?: boolean;
+  /**
+   * Axis along which the characters advance inside rect in reading order (x: left to right, y: top to
+   * bottom). Absent for rotated or right-to-left runs; per-character (partial) analysis is then skipped.
+   */
+  axis?: 'x' | 'y';
 }
 
 export interface PdfPageInput {
@@ -73,7 +102,7 @@ export interface PdfPageInput {
   heightPt: number;
   items: PdfTextItem[];
   ops: TextOp[];
-  /** ids of optional content groups that are OFF in the default config. */
+  /** Optional-content keys (optionalContentKey) that are OFF in the default config. */
   hiddenOcIds: string[];
   perception: boolean;
 }
