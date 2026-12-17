@@ -4,10 +4,12 @@ import {
   type PartialScan,
   type ScanResult,
   type Settings,
-  scanDocx,
   scanTextLike,
 } from '@aburidashi/core';
 import { sha256Hex } from './hash';
+import { MAX_FILE_BYTES } from './limits';
+
+export { MAX_FILE_BYTES };
 
 export interface ScanProgress {
   stage: 'read' | 'hash' | 'parse' | 'render' | 'analyze' | 'done';
@@ -25,9 +27,6 @@ export interface ScanInput {
   name: string;
   bytes: Uint8Array;
 }
-
-/** Largest file accepted per scan (DESIGN.md §1). */
-export const MAX_FILE_BYTES = 30 * 1024 * 1024;
 
 export type ScanErrorCode = 'too-large' | 'unsupported' | 'parse-failed' | 'aborted';
 
@@ -272,10 +271,13 @@ async function runEngine(
         onProgress: (p: EngineProgress) => report(toScanProgress(p)),
       });
     }
-    case 'docx':
+    case 'docx': {
+      // JSZip and @xmldom/xmldom load only when a DOCX is scanned.
+      const { scanDocx } = await import('@aburidashi/core/docx');
       report({ stage: 'analyze' });
       await yieldToUi();
       return scanDocx(bytes);
+    }
     case 'html': {
       const decoded = decodeText(bytes, kind);
       const { scanHtml } = await import('./html');

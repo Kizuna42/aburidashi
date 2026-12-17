@@ -22,8 +22,9 @@ export function LangToggle() {
           title={o.name}
           onClick={() => setLang(o.value)}
         >
-          <span aria-hidden="true">{o.label}</span>
-          <span class="sr-only">{o.name}</span>
+          {/* The visible code stays in the accessible name (label in name, WCAG 2.5.3). */}
+          {o.label}
+          <span class="sr-only"> {o.name}</span>
         </button>
       ))}
     </fieldset>

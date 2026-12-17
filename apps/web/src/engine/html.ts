@@ -61,6 +61,8 @@ interface Rgba {
   a: number;
 }
 
+const TRANSPARENT: Rgba = { r: 0, g: 0, b: 0, a: 0 };
+
 interface Box {
   left: number;
   top: number;
@@ -327,8 +329,11 @@ interface ElementInfo {
   ariaHidden: boolean;
 }
 
-/** Computed-style and geometry queries on the sandboxed document, memoised per element. */
-class PageModel {
+/**
+ * Computed-style and geometry queries on the sandboxed document, memoised per element. Exported for
+ * the unit tests of the background logic.
+ */
+export class PageModel {
   private readonly styles = new Map<Element, CSSStyleDeclaration>();
   private readonly selectors = new Map<Element, string>();
   private readonly siblings = new Map<Element, { index: number; count: number }>();
@@ -533,12 +538,17 @@ class PageModel {
     return this.colorsUnder(chain);
   }
 
-  /** Opaque colours under the text, from its own box downwards in paint order; null for images. */
+  /**
+   * Colours under the text, from its own box downwards in paint order; null for images. Only the
+   * layers above the topmost opaque background matter; without one, the canvas is the bottom layer.
+   */
   private colorsUnder(chain: Element[]): Rgba[] | null {
-    return this.colorsBelow(
-      chain.filter((e) => !this.paintsCanvas(e)),
-      0,
-    );
+    const layers = chain.filter((e) => !this.paintsCanvas(e));
+    const opaque = layers.findIndex((e) => this.background(e).color.a >= 1);
+    let colors = opaque < 0 ? this.canvas() : null;
+    const top = opaque < 0 ? layers.length : opaque + 1;
+    for (const e of layers.slice(0, top).reverse()) colors = this.paint(e, colors);
+    return colors;
   }
 
   /** True when the text (with its alpha and opacity) does not stand out against any of the colours. */
@@ -553,39 +563,38 @@ class PageModel {
   backdrops(): { el: Element; box: Box }[] {
     const out: { el: Element; box: Box }[] = [];
     for (const el of this.doc.body.querySelectorAll('*')) {
-      const s = this.style(el);
-      if (s.position !== 'absolute' && s.position !== 'fixed') continue;
-      const paints =
-        s.backgroundImage !== 'none' || (this.colors.parse(s.backgroundColor)?.a ?? 0) > 0;
-      if (paints) out.push({ el, box: this.boxRect(el) });
+      const { position } = this.style(el);
+      if (position !== 'absolute' && position !== 'fixed') continue;
+      const { color, image } = this.background(el);
+      if (image !== 'none' || color.a > 0) out.push({ el, box: this.boxRect(el) });
     }
     return out;
   }
 
-  /** The root element's background always paints the canvas; <body>'s does when the root has none. */
+  /**
+   * The root element's background always paints the canvas; <body>'s does (it is propagated there,
+   * leaving the body box unpainted) when the root has none.
+   */
   private paintsCanvas(e: Element): boolean {
-    if (e === this.doc.documentElement) return true;
+    const root = this.doc.documentElement;
+    if (e === root) return true;
     if (e !== this.doc.body) return false;
-    const root = this.style(this.doc.documentElement);
-    return (
-      root.backgroundImage === 'none' && (this.colors.parse(root.backgroundColor)?.a ?? 0) === 0
-    );
+    const { color, image } = this.background(root);
+    return image === 'none' && color.a === 0;
   }
 
-  private colorsBelow(layers: Element[], i: number): Rgba[] | null {
-    const e = layers[i];
-    if (!e) return this.canvas();
+  private background(e: Element): { color: Rgba; image: string } {
     const s = this.style(e);
-    const own = this.colors.parse(s.backgroundColor) ?? { r: 0, g: 0, b: 0, a: 0 };
-    const image = s.backgroundImage;
-    let under: Rgba[] | null;
-    if (own.a >= 1) under = [own];
-    else {
-      const below = this.colorsBelow(layers, i + 1);
-      under = below && (own.a > 0 ? below.map((c) => over(own, c)) : below);
-    }
-    if (image === 'none' || !under) return under;
-    return this.gradientOver(image, under);
+    return { color: this.colors.parse(s.backgroundColor) ?? TRANSPARENT, image: s.backgroundImage };
+  }
+
+  /** One element's background painted over `under`; null when pixels of an image show through. */
+  private paint(e: Element, under: Rgba[] | null): Rgba[] | null {
+    const { color, image } = this.background(e);
+    let colors: Rgba[] | null;
+    if (color.a >= 1) colors = [color];
+    else colors = under && (color.a > 0 ? under.map((c) => over(color, c)) : under);
+    return image === 'none' || !colors ? colors : this.gradientOver(image, colors);
   }
 
   /** Gradient stops composited over what lies beneath; null for images whose pixels are unknown. */
@@ -598,7 +607,10 @@ class PageModel {
     return stops.flatMap((stop) => under.map((u) => over(stop, u))).slice(0, 16);
   }
 
-  /** Canvas colour: root (or propagated body) background over the UA canvas. */
+  /**
+   * Canvas colours: the root's (or propagated body's) background over the UA canvas. Computed from the
+   * painter alone, so it never depends on itself.
+   */
   private canvas(): Rgba[] | null {
     if (this.canvasColors !== undefined) return this.canvasColors;
     const root = this.doc.documentElement;
@@ -606,10 +618,9 @@ class PageModel {
       this.doc.querySelector('meta[name="color-scheme" i]')?.getAttribute('content') ?? ''
     }`;
     const dark = /\bdark\b/.test(scheme) && !/\blight\b/.test(scheme);
-    // The UA canvas is the base layer; the root (or propagated body) background is painted over it.
-    this.canvasColors = [dark ? { r: 18, g: 18, b: 18, a: 1 } : { r: 255, g: 255, b: 255, a: 1 }];
+    const ua: Rgba = dark ? { r: 18, g: 18, b: 18, a: 1 } : { r: 255, g: 255, b: 255, a: 1 };
     const painter = this.paintsCanvas(this.doc.body) ? this.doc.body : root;
-    this.canvasColors = this.colorsBelow([painter], 0);
+    this.canvasColors = this.paint(painter, [ua]);
     return this.canvasColors;
   }
 }

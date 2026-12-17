@@ -5,7 +5,23 @@ import { useT } from '../../i18n';
 import { lang, redact } from '../../state/store';
 import { Icon } from '../components/Icon';
 import { useAnchoredPopover } from '../components/popover';
-import { downloadReport } from './download';
+
+type DownloadModule = typeof import('./download');
+let downloadModule: Promise<DownloadModule> | undefined;
+
+/** The report builder (zod schema, Markdown writer) loads on first export so the entry chunk stays light. */
+function loadDownload(): Promise<DownloadModule> {
+  downloadModule ??= import('./download').catch((e: unknown) => {
+    downloadModule = undefined;
+    throw e;
+  });
+  return downloadModule;
+}
+
+/** Starts the download early (hover or focus on the trigger) so a click rarely waits for it. */
+function prefetchDownload(): void {
+  void loadDownload().catch(() => {});
+}
 
 export function ExportMenu({ result }: { result: ScanResult }) {
   const t = useT();
@@ -15,9 +31,11 @@ export function ExportMenu({ result }: { result: ScanResult }) {
   const error = useSignal(false);
   useAnchoredPopover(trigger, panel, 'end');
 
-  const run = (format: 'json' | 'md') => {
+  const run = async (format: 'json' | 'md') => {
+    const opts = { redact: redact.value, lang: lang.value };
     try {
-      downloadReport(result, format, { redact: redact.value, lang: lang.value });
+      const { downloadReport } = await loadDownload();
+      downloadReport(result, format, opts);
       error.value = false;
       panel.current?.hidePopover();
     } catch {
@@ -27,20 +45,27 @@ export function ExportMenu({ result }: { result: ScanResult }) {
 
   return (
     <>
-      <button ref={trigger} type="button" class="btn btn--primary" popovertarget={`${id}-export`}>
+      <button
+        ref={trigger}
+        type="button"
+        class="btn btn--primary"
+        popovertarget={`${id}-export`}
+        onPointerEnter={prefetchDownload}
+        onFocus={prefetchDownload}
+      >
         <Icon name="download" />
         {t.exportMenu.button}
         <Icon name="down" size={14} />
       </button>
       <div ref={panel} id={`${id}-export`} popover="auto" class="popover export-menu">
-        <button type="button" class="export-menu__item" onClick={() => run('json')}>
+        <button type="button" class="export-menu__item" onClick={() => void run('json')}>
           <span class="export-menu__ext">JSON</span>
           <span>
             <strong>{t.exportMenu.json}</strong>
             <small>{t.exportMenu.jsonHint}</small>
           </span>
         </button>
-        <button type="button" class="export-menu__item" onClick={() => run('md')}>
+        <button type="button" class="export-menu__item" onClick={() => void run('md')}>
           <span class="export-menu__ext">MD</span>
           <span>
             <strong>{t.exportMenu.markdown}</strong>

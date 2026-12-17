@@ -191,6 +191,10 @@ export interface Dict {
     empty: string;
     showInfo: (n: number) => string;
     hideInfo: string;
+    /** Next to the info toggle: what info findings are. */
+    infoHint: string;
+    /** Shown when every finding is info, so the collapsed list does not look empty. */
+    onlyInfo: string;
     aiReads: string;
     decoded: string;
     evidence: string;

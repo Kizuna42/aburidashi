@@ -1,6 +1,6 @@
 import { type Finding, type PhraseCategory, SEVERITIES, type Severity } from '@aburidashi/core';
 import { useSignal } from '@preact/signals';
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useId, useRef } from 'preact/hooks';
 import { formatEvidence, formatLocation, useT } from '../../i18n';
 import { selectFinding, selection } from '../../state/store';
 import { Icon } from '../components/Icon';
@@ -114,10 +114,35 @@ function FindingItem({ f }: { f: Finding }) {
   );
 }
 
+function FindingGroup({ s, items }: { s: Severity; items: Finding[] }) {
+  const t = useT();
+  return (
+    <div class={`findings__group findings__group--${s}`}>
+      <h3 class="findings__group-title" id={`group-${s}`}>
+        <SeverityGlyph severity={s} />
+        {t.severity[s]}
+        <span class="findings__group-n">{items.length}</span>
+        {/* The info toggle already explains info findings. */}
+        {s !== 'info' && <span class="findings__group-hint">{t.severityHint[s]}</span>}
+      </h3>
+      <ul class="findings__list" aria-labelledby={`group-${s}`}>
+        {items.map((f) => (
+          <FindingItem key={f.id} f={f} />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * Findings grouped by severity. Info findings (legitimate IVS and the like) are collapsed behind a toggle by
+ * default; the summary still counts them. Selecting an info finding in the viewer opens them.
+ */
 export function FindingsList({ findings }: { findings: Finding[] }) {
   const t = useT();
   const showInfo = useSignal(false);
   const root = useRef<HTMLElement>(null);
+  const infoId = useId();
   const groups = SEVERITIES.map((s) => ({
     s,
     items: findings.filter((f) => f.severity === s),
@@ -135,8 +160,8 @@ export function FindingsList({ findings }: { findings: Finding[] }) {
     });
   }, [sel]);
 
-  const visibleGroups = groups.filter((g) => g.s !== 'info' || showInfo.value);
-  const infoCount = groups.find((g) => g.s === 'info')?.items.length ?? 0;
+  const warnings = groups.filter((g) => g.s !== 'info');
+  const info = groups.find((g) => g.s === 'info');
 
   return (
     <section class="findings" aria-labelledby="findings-title" ref={root}>
@@ -145,30 +170,31 @@ export function FindingsList({ findings }: { findings: Finding[] }) {
         <span class="findings__count">{t.result.findingsCount(findings.length)}</span>
       </h2>
       {findings.length === 0 && <p class="findings__empty">{t.findings.empty}</p>}
-      {visibleGroups.map(({ s, items }) => (
-        <div key={s} class={`findings__group findings__group--${s}`}>
-          <h3 class="findings__group-title" id={`group-${s}`}>
-            <SeverityGlyph severity={s as Severity} />
-            {t.severity[s]}
-            <span class="findings__group-n">{items.length}</span>
-            <span class="findings__group-hint">{t.severityHint[s]}</span>
-          </h3>
-          <ul class="findings__list" aria-labelledby={`group-${s}`}>
-            {items.map((f) => (
-              <FindingItem key={f.id} f={f} />
-            ))}
-          </ul>
-        </div>
+      {info && warnings.length === 0 && <p class="findings__empty">{t.findings.onlyInfo}</p>}
+      {warnings.map(({ s, items }) => (
+        <FindingGroup key={s} s={s} items={items} />
       ))}
-      {infoCount > 0 && (
-        <button
-          type="button"
-          class="btn btn--quiet btn--small findings__toggle"
-          aria-expanded={showInfo.value}
-          onClick={() => (showInfo.value = !showInfo.value)}
-        >
-          {showInfo.value ? t.findings.hideInfo : t.findings.showInfo(infoCount)}
-        </button>
+      {info && (
+        <div class="findings__info">
+          <div class="findings__info-bar">
+            <button
+              type="button"
+              class="btn btn--quiet btn--small findings__toggle"
+              aria-expanded={showInfo.value}
+              aria-controls={infoId}
+              onClick={() => {
+                showInfo.value = !showInfo.value;
+              }}
+            >
+              <Icon name="down" size={16} class="findings__chev" />
+              {showInfo.value ? t.findings.hideInfo : t.findings.showInfo(info.items.length)}
+            </button>
+            <p class="findings__info-hint">{t.findings.infoHint}</p>
+          </div>
+          <div id={infoId} class="findings__info-body">
+            {showInfo.value && <FindingGroup s="info" items={info.items} />}
+          </div>
+        </div>
       )}
     </section>
   );

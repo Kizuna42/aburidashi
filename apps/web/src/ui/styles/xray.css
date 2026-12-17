@@ -573,8 +573,8 @@
   margin-right: 0.45em;
   padding: 0.05em 0.45em;
   border-radius: 3px;
-  background: var(--sev-critical);
-  color: #fff;
+  background: var(--sev-critical-ink);
+  color: var(--paper-raised);
   font-family: var(--font-sans);
   font-size: 0.7rem;
   font-style: normal;
@@ -657,12 +657,21 @@
   }
 }
 
+/* Reduced motion: no heat sweep at all; hidden text and boxes are shown at once, and "replay" has nothing
+   left to replay. */
 @media (prefers-reduced-motion: reduce) {
   .xr-sweep,
+  .xr-sweep::before,
   .xr-reveal,
   .xr-boxes--reveal .xr-box,
   .src--reveal .tm,
-  .src--reveal .tm-ghost {
+  .src--reveal .tm-ghost,
+  .src .tm.is-flash {
     animation: none;
+  }
+
+  .xr-sweep,
+  .xray__replay {
+    display: none;
   }
 }

@@ -213,6 +213,9 @@ export const en: Dict = {
     empty: 'No findings.',
     showInfo: (n) => `Show ${plural(n, 'info finding', 'info findings')}`,
     hideInfo: 'Hide info findings',
+    infoHint:
+      'Usually harmless items such as legitimate ideographic variants (IVS). The summary still counts them.',
+    onlyInfo: 'No critical, high or medium findings — only informational ones.',
     aiReads: 'What the AI reads',
     decoded: 'Decoded payload',
     evidence: 'Evidence',

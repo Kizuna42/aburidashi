@@ -210,8 +210,10 @@ export const ja: Dict = {
   findings: {
     title: '検出',
     empty: '検出はありません。',
-    showInfo: (n) => `情報レベルの ${n} 件を表示`,
-    hideInfo: '情報レベルを隠す',
+    showInfo: (n) => `情報 ${n} 件を表示`,
+    hideInfo: '情報を隠す',
+    infoHint: '正当な異体字（IVS）など、ふつうは問題のない項目です。件数は要約に含めています。',
+    onlyInfo: '重大・高・中の検出はありません。参考情報だけがあります。',
     aiReads: 'AI が読む文字',
     decoded: '復号した中身',
     evidence: '根拠',

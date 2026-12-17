@@ -1,4 +1,6 @@
-import { DEFAULT_SETTINGS, type ScanResult, SEVERITIES } from '@aburidashi/core';
+import type { ScanResult } from '@aburidashi/core';
+import { DEFAULT_SETTINGS, SEVERITIES } from '@aburidashi/core/types';
+import { MAX_FILE_BYTES } from '../engine/limits';
 import { dict, formatBytes, formatNumber } from '../i18n';
 import { navigate, route } from './router';
 import { SAMPLES_BASE, type Sample } from './samples';
@@ -15,8 +17,6 @@ import {
   selection,
   updateFile,
 } from './store';
-
-export const MAX_FILE_BYTES = 30 * 1024 * 1024;
 
 type Engine = typeof import('../engine');
 let engine: Promise<Engine> | undefined;

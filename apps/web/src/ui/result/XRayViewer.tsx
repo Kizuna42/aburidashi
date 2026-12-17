@@ -3,6 +3,7 @@ import { useId } from 'preact/hooks';
 import { useT } from '../../i18n';
 import { mode, setMode, type XrayMode, type Zoom, zoom } from '../../state/store';
 import { Icon, type IconName } from '../components/Icon';
+import { Segmented } from '../components/Segmented';
 import { PdfView } from './PdfView';
 import { TextView } from './TextView';
 
@@ -14,30 +15,20 @@ const MODES: { value: XrayMode; icon: IconName }[] = [
 
 function ModeSwitch({ hintId }: { hintId: string }) {
   const t = useT();
-  const name = useId();
   return (
-    <div
-      class="seg seg--modes"
-      role="radiogroup"
-      aria-label={t.xray.modeLabel}
-      aria-describedby={hintId}
-    >
-      {MODES.map((m) => (
-        <label key={m.value} class={`seg__opt seg__opt--${m.value}`}>
-          <input
-            type="radio"
-            name={name}
-            value={m.value}
-            checked={mode.value === m.value}
-            onChange={() => setMode(m.value)}
-          />
-          <span class="seg__face">
-            <Icon name={m.icon} size={16} />
-            {t.xray.modes[m.value].label}
-          </span>
-        </label>
-      ))}
-    </div>
+    <Segmented
+      class="seg--modes"
+      label={t.xray.modeLabel}
+      describedBy={hintId}
+      value={mode.value}
+      onChange={setMode}
+      options={MODES.map((m) => ({
+        value: m.value,
+        label: t.xray.modes[m.value].label,
+        icon: <Icon name={m.icon} size={16} />,
+        class: `seg__opt--${m.value}`,
+      }))}
+    />
   );
 }
 
@@ -45,23 +36,18 @@ const ZOOMS: Zoom[] = ['fit', 1, 1.5];
 
 function ZoomSwitch() {
   const t = useT();
-  const name = useId();
   const label = (z: Zoom) =>
     z === 'fit' ? t.xray.zoomFit : z === 1 ? t.xray.zoom100 : t.xray.zoom150;
   return (
-    <div class="seg seg--small" role="radiogroup" aria-label={t.xray.zoomLabel}>
-      {ZOOMS.map((z) => (
-        <label key={String(z)} class="seg__opt">
-          <input
-            type="radio"
-            name={name}
-            checked={zoom.value === z}
-            onChange={() => (zoom.value = z)}
-          />
-          <span class="seg__face">{label(z)}</span>
-        </label>
-      ))}
-    </div>
+    <Segmented
+      class="seg--small"
+      label={t.xray.zoomLabel}
+      value={zoom.value}
+      onChange={(z) => {
+        zoom.value = z;
+      }}
+      options={ZOOMS.map((z) => ({ value: z, label: label(z) }))}
+    />
   );
 }
 
@@ -81,7 +67,7 @@ export function XRayViewer({ result }: { result: ScanResult }) {
           {m === 'reveal' && (
             <button
               type="button"
-              class="btn btn--ghost btn--small"
+              class="btn btn--ghost btn--small xray__replay"
               onClick={() => setMode('reveal')}
             >
               <Icon name="replay" size={16} />

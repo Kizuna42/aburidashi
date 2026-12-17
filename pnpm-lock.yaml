@@ -260,7 +260,7 @@ importers:
         specifier: 1.17.1
         version: 1.17.1
       subset-font:
-        specifier: ^2.10.0
+        specifier: 2.10.0
         version: 2.10.0
     devDependencies:
       tsx:

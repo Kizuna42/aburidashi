@@ -1,4 +1,6 @@
-import { type Lang, reportToMarkdown, type ScanResult, toReportV1 } from '@aburidashi/core';
+// Loaded on first export (see ExportMenu): the report builder pulls in zod, kept out of the entry chunk.
+import type { Lang, ScanResult } from '@aburidashi/core';
+import { reportToMarkdown, toReportV1 } from '@aburidashi/core/report';
 
 function baseName(name: string): string {
   const dot = name.lastIndexOf('.');

@@ -560,8 +560,39 @@
   list-style: none;
 }
 
+.findings__info {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.findings__info-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.1rem 0.6rem;
+}
+
+.findings__info-hint {
+  color: var(--ink-muted);
+  font-size: 0.76rem;
+  line-height: 1.5;
+}
+
+.findings__info-body:empty {
+  display: none;
+}
+
 .findings__toggle {
   justify-self: start;
+  padding-left: 0.25em;
+}
+
+.findings__chev {
+  transition: transform 0.18s var(--ease);
+}
+
+[aria-expanded="true"] > .findings__chev {
+  transform: rotate(180deg);
 }
 
 .finding {
@@ -814,12 +845,13 @@
   outline-offset: 1px;
 }
 
+/* The -ink variants keep 4.5:1 against paper in both themes, so paper-coloured text on them does too. */
 .ai-hidden__tag {
   margin-right: 0.35em;
   padding: 0 0.35em;
   border-radius: 2px;
-  background: var(--c);
-  color: #fff;
+  background: var(--ci);
+  color: var(--paper-raised);
   font-size: 0.66rem;
   font-weight: 700;
   vertical-align: 0.12em;

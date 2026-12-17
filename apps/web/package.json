@@ -10,7 +10,8 @@
     "assets:public": "node scripts/copy-pdfjs.mjs",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "screenshots": "SCREENSHOTS=1 playwright test screenshots"
   },
   "dependencies": {
     "@aburidashi/core": "workspace:*",
