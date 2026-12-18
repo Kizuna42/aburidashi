@@ -116,15 +116,7 @@ pnpm verify       # lint・型検査・単体テスト・ビルド・E2E
 
 ### CI
 
-GitHub Actions の設定（lint・型検査・単体テスト・ビルド・E2E）は [`docs/ci/ci.yml`](docs/ci/ci.yml) にあります。このリポジトリを push したトークンには workflow を作る権限がないため、`.github/workflows/` の外に置いています。有効にするには、GitHub CLI に `workflow` スコープを足してからファイルを移します。
-
-```bash
-gh auth refresh -h github.com -s workflow
-```
-
-```bash
-mkdir -p .github/workflows && git mv docs/ci/ci.yml .github/workflows/ci.yml && git commit -m "ci: enable GitHub Actions" && git push
-```
+push とプルリクエストのたびに、GitHub Actions が [`.github/workflows/ci.yml`](.github/workflows/ci.yml) を実行します。中身は lint・型検査・単体テスト・ビルド・E2E です。
 
 ### デプロイ
 
