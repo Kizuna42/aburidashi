@@ -11,3 +11,6 @@ playwright-report/
 coverage/
 # copied from pdfjs-dist by apps/web/scripts/copy-pdfjs.mjs
 apps/web/public/pdfjs/
+
+# Private notes that stay on this machine
+docs/local/

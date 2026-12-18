@@ -2,6 +2,9 @@
 
 Read `docs/DESIGN.md` first; it is the contract. Types: `packages/core/src/types.ts`.
 
+- Current state, owner decisions and backlog: `docs/STATUS.md` (read when resuming; update it when you finish a piece of work).
+- Why the product exists, who it is for, monetization path: `docs/PRODUCT.md` (read before changing scope).
+
 ## Commands
 
 - install: `pnpm install` (network; in the Claude sandbox npm fails TLS — run outside the sandbox)
@@ -11,6 +14,8 @@ Read `docs/DESIGN.md` first; it is the contract. Types: `packages/core/src/types
 - samples: `pnpm fixtures` (regenerates `apps/web/public/samples`; deterministic, commit the output)
 - dev: `pnpm dev`; build: `pnpm build`; e2e: `pnpm e2e` (Chromium must run outside the sandbox)
 - all: `pnpm verify`
+- e2e against production: `pnpm --filter @aburidashi/web e2e:live`
+- deploy: `pnpm deploy` (publishes to the live site; run only when asked, then run e2e:live)
 
 ## Rules
 
@@ -21,3 +26,8 @@ Read `docs/DESIGN.md` first; it is the contract. Types: `packages/core/src/types
 - Japanese text handling: never flag full-width spaces, full-width ASCII, IVS after Han ideographs, ruby-sized
   (≥ 4 pt) text.
 - Tests accompany every detector: at least one positive and one negative (no-false-positive) case.
+
+## Pitfalls
+
+- Direct pushes to `main` are blocked by a hook. Work on a branch, open a PR, and merge after CI passes.
+- E2E runs on Linux in CI; font metrics differ from macOS, so check layout assertions against CI, not only locally.
