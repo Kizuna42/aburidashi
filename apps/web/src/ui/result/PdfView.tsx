@@ -119,8 +119,10 @@ function RevealText({
               x={l.x}
               y={l.top + l.size * 0.9}
               font-size={l.size}
-              textLength={l.length}
-              lengthAdjust={l.exact ? 'spacingAndGlyphs' : 'spacing'}
+              // Pin every redrawn run to the width its note was sized for: a fallback font wider than the
+              // estimate would otherwise spill past the note and its box (seen with Linux Chromium fonts).
+              textLength={width}
+              lengthAdjust={l.exact || l.length === undefined ? 'spacingAndGlyphs' : 'spacing'}
             >
               {text}
             </text>
@@ -163,8 +165,10 @@ function AiText({ page, layouts }: { page: PageView; layouts: ReadonlyMap<number
               x={l.x}
               y={l.top + l.size * 0.88}
               font-size={l.size}
-              textLength={l.length}
-              lengthAdjust={l.exact ? 'spacingAndGlyphs' : 'spacing'}
+              // Pin every redrawn run to the width its note was sized for: a fallback font wider than the
+              // estimate would otherwise spill past the note and its box (seen with Linux Chromium fonts).
+              textLength={width}
+              lengthAdjust={l.exact || l.length === undefined ? 'spacingAndGlyphs' : 'spacing'}
             >
               {text}
             </text>

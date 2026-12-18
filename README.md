@@ -99,15 +99,7 @@ Stack: TypeScript 7, Vite 8, Preact 11 with signals, pdf.js 6.5, Vitest, Playwri
 
 ### Continuous integration
 
-The GitHub Actions workflow lives at [`docs/ci/ci.yml`](docs/ci/ci.yml) (lint, typecheck, unit tests, build, E2E). It was committed outside `.github/workflows/` because the token that pushed this repository cannot create workflows. To turn it on, give the GitHub CLI the `workflow` scope and move the file:
-
-```bash
-gh auth refresh -h github.com -s workflow
-```
-
-```bash
-mkdir -p .github/workflows && git mv docs/ci/ci.yml .github/workflows/ci.yml && git commit -m "ci: enable GitHub Actions" && git push
-```
+GitHub Actions runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml) on every push and pull request: lint, typecheck, unit tests, build and E2E.
 
 ### Deploy
 
