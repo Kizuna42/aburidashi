@@ -120,6 +120,10 @@ test.describe('HTML: time and size limits', () => {
     expect(report.coverage.find((c) => c.check === 'html-computed-style')).toMatchObject({
       status: 'partial',
     });
+    const reason = page.locator('.summary__gap-detail');
+    await expect(reason).toBeVisible();
+    await expect(reason).toContainText(/テキストノード|表示位置/);
+    await expect(reason).not.toContainText(/text nodes|hit tests|time limit/);
     expect(report.findings.length).toBeGreaterThan(1_000);
   });
 });

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { describeCoverage } from './coverageDetail';
 import type { Lang, Location, ScanResult } from './types';
 
 /** zod schema of the exported JSON report (schema id 'aburidashi.report/v1'). */
@@ -528,6 +529,11 @@ function findingRow(f: ReportFinding, index: number, s: Strings): string[] {
   ];
 }
 
+// Preserve existing English Markdown (including ASCII page ranges) and escape after formatting.
+function coverageSnippet(detail: string, lang: Lang): string {
+  return snippet(lang === 'ja' ? describeCoverage(detail, lang) : detail);
+}
+
 /**
  * The "partially scanned" line, or [] when every check ran in full. Derived from the coverage table, so a
  * report written before summary.complete existed gets the line too.
@@ -535,7 +541,8 @@ function findingRow(f: ReportFinding, index: number, s: Strings): string[] {
 function incompleteLine(report: ReportV1, s: Strings, lang: Lang): string[] {
   const items = report.coverage.filter(isIncomplete).map((c) => {
     const status = label(s.statuses, c.status);
-    const detail = c.detail === undefined || c.detail === '' ? '' : `: ${snippet(c.detail)}`;
+    const detail =
+      c.detail === undefined || c.detail === '' ? '' : `: ${coverageSnippet(c.detail, lang)}`;
     return lang === 'ja'
       ? `${label(s.checks, c.check)}（${status}${detail}）`
       : `${label(s.checks, c.check)} (${status}${detail})`;
@@ -589,7 +596,7 @@ export function reportToMarkdown(report: ReportV1, lang: Lang): string {
       report.coverage.map((c) => [
         label(s.checks, c.check),
         label(s.statuses, c.status),
-        c.detail === undefined || c.detail === '' ? NONE : snippet(c.detail),
+        c.detail === undefined || c.detail === '' ? NONE : coverageSnippet(c.detail, lang),
       ]),
     ),
     '',

@@ -1,4 +1,10 @@
-import type { CoverageEntry, Evidence, Location, Technique } from '@aburidashi/core';
+import {
+  type CoverageEntry,
+  describeCoverage,
+  type Evidence,
+  type Location,
+  type Technique,
+} from '@aburidashi/core';
 import type { Dict } from './types';
 
 export interface EvidenceChip {
@@ -202,26 +208,8 @@ export function formatPart(part: string, d: Dict): string {
   return (key && names[key]) || part;
 }
 
-const PAGES_DETAIL = /^pages (?:1-)?(\d+) of (\d+)$/;
-
-/**
- * An engine coverage detail in words ('pages 1-100 of 131' → 'pages 1–100 of 131' / '全 131 ページ中 1〜100
- * ページ'). Details without a known shape are returned unchanged.
- */
 export function formatCoverageDetail(c: Pick<CoverageEntry, 'detail'>, d: Dict): string {
-  const detail = c.detail?.trim() ?? '';
-  const w = d.coverageDetail;
-  let m = PAGES_DETAIL.exec(detail);
-  if (m) return w.pages(Number(m[1]), Number(m[2]));
-  m = /^(\d+) comments?$/.exec(detail);
-  if (m) return w.comments(Number(m[1]));
-  m = /^(\d+) fields?$/.exec(detail);
-  if (m) return w.fields(Number(m[1]));
-  m = /^(\d+) paragraphs? in (\d+) parts?$/.exec(detail);
-  if (m) return w.paragraphs(Number(m[1]), Number(m[2]));
-  m = /^(\d+) hidden of (\d+)$/.exec(detail);
-  if (m) return w.layers(Number(m[1]), Number(m[2]));
-  return detail;
+  return describeCoverage(c.detail, d.lang);
 }
 
 export function formatLocation(loc: Location, d: Dict): string {

@@ -4,16 +4,14 @@
   top: 0;
   z-index: 20;
   border-bottom: 1px solid var(--rule);
-  background: color-mix(in oklab, var(--paper) 86%, transparent);
-  backdrop-filter: saturate(1.2) blur(10px);
-  -webkit-backdrop-filter: saturate(1.2) blur(10px);
+  background: var(--paper);
 }
 
 .site-header__inner {
   display: flex;
   align-items: center;
   gap: clamp(12px, 3vw, 32px);
-  min-height: var(--header-h);
+  min-height: var(--header-min);
   max-width: 1600px;
   margin: 0 auto;
   padding: 0 var(--gutter);
@@ -429,5 +427,21 @@
     display: inline-flex;
     align-items: center;
     min-height: 40px;
+  }
+}
+
+@media (max-width: 380px) {
+  .site-header__inner,
+  .site-header__tools,
+  .brand {
+    column-gap: 0.3rem;
+  }
+
+  .brand__word {
+    font-size: 1rem;
+  }
+
+  .net-badge {
+    padding-inline: 0.55rem;
   }
 }

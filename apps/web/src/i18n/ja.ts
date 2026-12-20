@@ -183,8 +183,7 @@ export const ja: Dict = {
     lineLabel: (n) => `${n} 行目`,
     invisibleChip: (count, first) => `不可視文字 ${count} 個（${first} から）`,
     decodedPrefix: '復号',
-    truncatedLines: (s, t) => `全 ${t} 行のうち ${s} 行を表示しています`,
-    showAllLines: 'すべての行を表示',
+    section: '原文の区間',
     beyondLimit: '描画検査の上限を超えたページです。構造だけで判定しています。',
     marksAt: (n, line) => `${n} か所に印があります。最初の印は ${line} 行目です。`,
     jumpFirst: '最初の印へ',
@@ -242,8 +241,10 @@ export const ja: Dict = {
     select: 'ビューアで表示',
     score: (n) => `危険度 ${n}`,
     showRemaining: (n) => `残り ${n} 件を表示`,
+    rangeLabel: (s) => `重要度「${s}」の表示範囲`,
   },
   aiEye: {
+    section: '抽出した全文の区間',
     title: 'AIの目で読んだ全文',
     lead: 'AIに渡したときに読まれる文字の並びです。赤い部分は、人が文書を見ても目に入りません。',
     hiddenTag: '隠',
@@ -550,14 +551,6 @@ export const ja: Dict = {
       docprops: '文書プロパティ',
       customxml: 'カスタム XML データ',
     },
-  },
-  coverageDetail: {
-    pages: (checked, total) =>
-      checked === 0 ? `全 ${total} ページとも未実施` : `全 ${total} ページ中 1〜${checked} ページ`,
-    comments: (n) => `コメント ${n} 件`,
-    fields: (n) => `項目 ${n} 件`,
-    paragraphs: (p, parts) => `${parts} パート・${p} 段落`,
-    layers: (h, n) => `${n} レイヤー中 ${h} 件が非表示`,
   },
   about: {
     title: '仕組みと考え方',

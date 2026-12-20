@@ -5,9 +5,9 @@ import { useT } from '../../i18n';
 import { mode, revealRun, selectFinding, selection } from '../../state/store';
 import { Visible } from '../components/Visible';
 import { findingMap, isSelected, scrollBehavior, topSeverity } from './derived';
-import { type Piece, splitLines } from './textSegments';
+import { ResultPager } from './ResultPager';
+import { type Piece, sourceSections, splitLines } from './textSegments';
 
-const INITIAL_LINES = 4000;
 const BLOCK = 200;
 /** Offer a jump when the first mark sits below roughly one screen of source. */
 const JUMP_AFTER_LINE = 24;
@@ -80,62 +80,58 @@ function PieceView({ piece, line }: { piece: Piece; line: number }) {
 export function TextView({ text, marks }: { text: string; marks: readonly TextMark[] }) {
   const t = useT();
   const root = useRef<HTMLElement>(null);
-  const showAll = useSignal(false);
-  const lines = useMemo(() => splitLines(text, marks), [text, marks]);
-  const limit = showAll.value ? lines.length : Math.min(lines.length, INITIAL_LINES);
-
+  const page = useSignal(0);
+  const { sections, byFinding, first, total } = useMemo(() => {
+    const lines = splitLines(text, marks);
+    return { ...sourceSections(lines), total: lines.length };
+  }, [text, marks]);
+  const current = sections[page.value];
+  const lines = current?.lines ?? [];
   const sel = selection.value;
   useLayoutEffect(() => {
     if (!sel || sel.origin === 'viewer') return;
-    const target = marks.find((mk) => mk.findingIds.includes(sel.id));
-    if (target && !showAll.value) {
-      const lineOfMark = text.slice(0, target.start).split('\n').length;
-      if (lineOfMark > INITIAL_LINES) {
-        showAll.value = true;
-        return;
-      }
-    }
-    requestAnimationFrame(() => {
+    const index = byFinding.get(sel.id);
+    if (index === undefined) return;
+    page.value = index;
+    const frame = requestAnimationFrame(() => {
       const el = root.current?.querySelector<HTMLElement>(`[data-fids~="${CSS.escape(sel.id)}"]`);
       el?.scrollIntoView({ block: 'center', behavior: scrollBehavior() });
     });
-  }, [sel, showAll.value]);
-
-  const first = marks.reduce<TextMark | undefined>(
-    (a, mk) => (mk.findingIds.length > 0 && (!a || mk.start < a.start) ? mk : a),
-    undefined,
-  );
-  const firstLine = first ? text.slice(0, first.start).split('\n').length : 0;
+    return () => cancelAnimationFrame(frame);
+  }, [sel, byFinding]);
 
   const jumpToFirst = () => {
+    if (!first) return;
     const go = () => {
       const el = root.current?.querySelector<HTMLElement>('mark[data-fids]');
       if (!el) return;
+      root.current?.focus({ preventScroll: true });
       el.scrollIntoView({ block: 'center', behavior: scrollBehavior() });
       el.classList.remove('is-flash');
       void el.offsetWidth;
       el.classList.add('is-flash');
     };
-    if (firstLine > limit) {
-      showAll.value = true;
-      requestAnimationFrame(() => requestAnimationFrame(go));
-    } else go();
+    page.value = first.section;
+    requestAnimationFrame(go);
   };
 
   const blocks: Piece[][][] = [];
-  for (let i = 0; i < limit; i += BLOCK) blocks.push(lines.slice(i, Math.min(limit, i + BLOCK)));
-  const digits = String(lines.length).length;
+  for (let i = 0; i < lines.length; i += BLOCK) blocks.push(lines.slice(i, i + BLOCK));
+  const digits = String(total).length;
 
   return (
     <div class="src-wrap">
-      {first && firstLine > JUMP_AFTER_LINE && (
-        <p class="src-jump">
-          <span>{t.xray.marksAt(marks.length, firstLine)}</span>
-          <button type="button" class="btn btn--ghost btn--small" onClick={jumpToFirst}>
-            {t.xray.jumpFirst}
-          </button>
-        </p>
-      )}
+      <ResultPager label={t.xray.section} page={page} count={sections.length} />
+      {mode.value !== 'human' &&
+        first &&
+        (first.line > JUMP_AFTER_LINE || first.section !== page.value) && (
+          <p class="src-jump">
+            <span>{t.xray.marksAt(marks.length, first.line)}</span>
+            <button type="button" class="btn btn--ghost btn--small" onClick={jumpToFirst}>
+              {t.xray.jumpFirst}
+            </button>
+          </p>
+        )}
       <section
         ref={root}
         class={`src src--${mode.value}`}
@@ -143,12 +139,12 @@ export function TextView({ text, marks }: { text: string; marks: readonly TextMa
         // biome-ignore lint/a11y/noNoninteractiveTabindex: the scrollable code region must be keyboard-scrollable
         tabIndex={0}
         style={{ '--ln-digits': digits }}
-        key={mode.value === 'reveal' ? `reveal-${revealRun.value}` : mode.value}
+        key={`${page.value}-${mode.value}-${revealRun.value}`}
       >
         {blocks.map((block, b) => (
           <div class="src-block" key={b} style={{ '--block-lines': block.length }}>
             {block.map((pieces, i) => {
-              const n = b * BLOCK + i + 1;
+              const n = (current?.firstLine ?? 1) + b * BLOCK + i;
               return (
                 <div class="src-line" key={n}>
                   <span class="src-ln" aria-hidden="true">
@@ -165,18 +161,6 @@ export function TextView({ text, marks }: { text: string; marks: readonly TextMa
           </div>
         ))}
       </section>
-      {limit < lines.length && (
-        <p class="src-more">
-          {t.xray.truncatedLines(limit, lines.length)}
-          <button
-            type="button"
-            class="btn btn--ghost btn--small"
-            onClick={() => (showAll.value = true)}
-          >
-            {t.xray.showAllLines}
-          </button>
-        </p>
-      )}
     </div>
   );
 }

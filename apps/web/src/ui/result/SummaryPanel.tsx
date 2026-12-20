@@ -9,7 +9,12 @@ function GapLine({ gap }: { gap: CoverageGap }) {
   const t = useT();
   if (gap.check === 'pdf-perception' && gap.pages)
     return <li>{t.summary.gapPages(gap.pages.checked, gap.pages.total)}</li>;
-  return <li>{t.summary.gapOther(t.check[gap.check], t.coverageStatus[gap.status])}</li>;
+  return (
+    <li>
+      {t.summary.gapOther(t.check[gap.check], t.coverageStatus[gap.status])}
+      {gap.detail && <span class="summary__gap-detail">{formatCoverageDetail(gap, t)}</span>}
+    </li>
+  );
 }
 
 export function SummaryPanel({ result }: { result: ScanResult }) {

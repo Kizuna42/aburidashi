@@ -59,7 +59,8 @@
     0 1px 1px rgb(60 40 20 / 0.08), 0 8px 18px -6px rgb(60 40 20 / 0.16),
     0 30px 60px -30px rgb(60 40 20 / 0.3);
 
-  --header-h: 60px;
+  --header-min: 60px;
+  --header-h: var(--header-min);
   --gutter: clamp(16px, 4vw, 40px);
   --wide: 1240px;
   --measure: 40em;

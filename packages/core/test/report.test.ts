@@ -294,7 +294,7 @@ describe('reportToMarkdown', () => {
     expect(en.indexOf(line)).toBeLessThan(en.indexOf('## Summary'));
     const ja = reportToMarkdown(report, 'ja');
     expect(ja).toContain(
-      '> **一部のみ検査:** 次の検査はファイル全体を調べていません — PDF 描画差分（一部: pages 1-30 of 42）。',
+      '> **一部のみ検査:** 次の検査はファイル全体を調べていません — PDF 描画差分（一部: 全 42 ページ中 1〜30 ページ）。',
     );
     expect(ja.indexOf('一部のみ検査')).toBeLessThan(ja.indexOf('## 概要'));
 
@@ -319,6 +319,20 @@ describe('reportToMarkdown', () => {
     expect(skipped).toContain(
       'HTML computed style (Skipped: 500000 elements, rendered check skipped)',
     );
+  });
+
+  it('explains incomplete checks twice in Japanese and keeps the original report portable', () => {
+    const raw = 'load timed out; first 15 text nodes (time limit)';
+    const input = {
+      ...report,
+      coverage: [{ check: 'html-computed-style', status: 'partial', detail: raw }],
+    };
+    const ja = reportToMarkdown(input, 'ja');
+    expect(ja.match(/読み込み時間の上限に達しました/g)).toHaveLength(2);
+    expect(ja.match(/テキストノードを先頭から 15 件/g)).toHaveLength(2);
+    expect(ja).not.toContain(raw);
+    expect(input.coverage[0]?.detail).toBe(raw);
+    expect(reportToMarkdown(input, 'en')).toContain(raw);
   });
 
   it('renders the Japanese report with localized labels and disclaimer', () => {

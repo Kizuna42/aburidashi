@@ -38,14 +38,14 @@ export function ResultView() {
         {result ? (
           <>
             <div class="result__main">
-              <XRayViewer result={result} />
+              <XRayViewer key={entry?.id} result={result} />
             </div>
             <aside class="result__side" aria-label={t.summary.title}>
               <SummaryPanel result={result} />
-              <FindingsList findings={result.findings} />
+              <FindingsList key={entry?.id} findings={result.findings} />
             </aside>
             <div class="result__ai">
-              <AiEyePane result={result} />
+              <AiEyePane key={entry?.id} result={result} />
             </div>
           </>
         ) : (
