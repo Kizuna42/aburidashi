@@ -15,7 +15,7 @@ function publicAssets(): Plugin {
 
 export default defineConfig({
   plugins: [preact(), publicAssets()],
-  build: { target: 'es2023', sourcemap: true },
+  build: { target: 'es2023', sourcemap: false },
   worker: { format: 'es' },
   server: { port: 5173, strictPort: true },
   // Same CSP and headers as production (public/_headers), so E2E runs under the shipped policy.

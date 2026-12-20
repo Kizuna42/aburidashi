@@ -126,18 +126,60 @@ describe.each(Object.entries(dicts))('parts and coverage details (%s)', (_, d) =
 
   it("reads the engine's page-range detail at the current render limit", () => {
     const n = DEFAULT_SETTINGS.maxPerceptionPages;
+    const isJa = d.lang === 'ja';
     expect(formatCoverageDetail({ detail: `pages 1-${n} of ${n + 31}` }, d)).toBe(
-      d.coverageDetail.pages(n, n + 31),
+      isJa ? `全 ${n + 31} ページ中 1〜${n} ページ` : `pages 1–${n} of ${n + 31}`,
     );
-    expect(formatCoverageDetail({ detail: 'pages 0 of 7' }, d)).toBe(d.coverageDetail.pages(0, 7));
-    expect(formatCoverageDetail({ detail: '3 comments' }, d)).toBe(d.coverageDetail.comments(3));
+    expect(formatCoverageDetail({ detail: 'pages 0 of 7' }, d)).toBe(
+      isJa ? '全 7 ページとも未実施' : 'none of 7 pages',
+    );
+    expect(formatCoverageDetail({ detail: '3 comments' }, d)).toBe(
+      isJa ? 'コメント 3 件' : '3 comments',
+    );
     expect(formatCoverageDetail({ detail: '12 paragraphs in 3 parts' }, d)).toBe(
-      d.coverageDetail.paragraphs(12, 3),
+      isJa ? '3 パート・12 段落' : '12 paragraphs in 3 parts',
     );
     expect(formatCoverageDetail({ detail: '1 hidden of 2' }, d)).toBe(
-      d.coverageDetail.layers(1, 2),
+      isJa ? '2 レイヤー中 1 件が非表示' : '1 of 2 layers hidden',
     );
-    expect(formatCoverageDetail({ detail: 'load timed out' }, d)).toBe('load timed out');
+    expect(formatCoverageDetail({ detail: '0 hidden of 0' }, d)).toBe(
+      isJa ? 'レイヤーなし' : 'no layers',
+    );
+    expect(formatCoverageDetail({ detail: 'future check v2' }, d)).toBe('future check v2');
+  });
+});
+
+describe('coverage details for people reading the result', () => {
+  it.each([
+    ['outline 0, attachments 0', 'しおり 0 件、添付ファイル 0 件'],
+    [
+      'outline 2000+, attachments 3, 1 attachment bodies not read in full',
+      'しおり 2000 件以上、添付ファイル 3 件（うち 1 件は本文の一部または全部を未検査）',
+    ],
+    ['outline unreadable, attachments unreadable', 'しおりと添付ファイルを読み取れませんでした'],
+    ['optional content unreadable', 'レイヤー情報を読み取れませんでした'],
+    [
+      '12 paragraphs in 3 parts; unreadable: word/header1.xml, word/footer1.xml',
+      '3 パート・12 段落（word/header1.xml, word/footer1.xml を読み取れませんでした）',
+    ],
+    [
+      'load timed out; first 42 text nodes (time limit)',
+      '読み込み時間の上限に達しました。テキストノードを先頭から 42 件検査した時点で制限時間に達しました',
+    ],
+    ['document did not render', '文書を描画できませんでした'],
+    [
+      '400001 elements, rendered check skipped',
+      '要素数が上限を超えたため、表示状態の検査を省略しました（400001 件）',
+    ],
+    ['first 20000 text nodes', '先頭のテキストノード 20000 件を検査'],
+    ['first 2000 hit tests', '表示位置の照合は先頭の 2000 件まで'],
+    ['8 hit tests (time limit)', '表示位置を 8 回照合した時点で時間上限に達しました'],
+    ['decoded as shift_jis', 'shift_jis で読み込みました'],
+    ['utf-16le BOM removed', 'utf-16le の先頭の BOM を除きました'],
+    ['invalid UTF-8 replaced with U+FFFD', 'UTF-8 で読めない箇所を U+FFFD に置き換えました'],
+  ])('labels %s in Japanese', (detail, expected) => {
+    expect(formatCoverageDetail({ detail }, ja)).toBe(expected);
+    expect(formatCoverageDetail({ detail }, en)).toBe(detail);
   });
 });
 

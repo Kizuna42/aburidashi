@@ -1,16 +1,18 @@
 import { type Finding, type PhraseCategory, SEVERITIES, type Severity } from '@aburidashi/core';
 import { useSignal } from '@preact/signals';
-import { useEffect, useId, useRef } from 'preact/hooks';
+import { useEffect, useId, useLayoutEffect, useRef } from 'preact/hooks';
 import { formatEvidence, formatLocation, useT } from '../../i18n';
 import { selectFinding, selection } from '../../state/store';
 import { Icon } from '../components/Icon';
 import { SeverityBadge, SeverityGlyph } from '../components/SeverityMark';
 import { Visible } from '../components/Visible';
 import { scrollBehavior } from './derived';
+import { ResultPager } from './ResultPager';
 
 const SNIPPET_MAX = 220;
-/** A group renders this many cards until asked for the rest, so 800 findings do not become 800 cards at once. */
+/** Keep small lists expandable; never mount thousands of cards to reveal one distant match. */
 export const GROUP_PAGE = 50;
+const MAX_EXPANDED = GROUP_PAGE * 4;
 
 function Snippet({ text }: { text: string }) {
   const t = useT();
@@ -116,19 +118,23 @@ function FindingItem({ f }: { f: Finding }) {
   );
 }
 
-function FindingGroup({
-  s,
-  items,
-  all,
-  onShowAll,
-}: {
-  s: Severity;
-  items: Finding[];
-  all: boolean;
-  onShowAll: () => void;
-}) {
+function FindingGroup({ s, items }: { s: Severity; items: Finding[] }) {
   const t = useT();
-  const shown = all ? items : items.slice(0, GROUP_PAGE);
+  const all = useSignal(false);
+  const page = useSignal(0);
+  const paged = items.length > MAX_EXPANDED;
+  const start = page.value * GROUP_PAGE;
+  const shown = all.value ? items : items.slice(start, start + GROUP_PAGE);
+  const sel = selection.value;
+
+  useLayoutEffect(() => {
+    if (!sel || sel.origin === 'list') return;
+    const index = items.findIndex((f) => f.id === sel.id);
+    if (index < 0) return;
+    if (paged) page.value = Math.floor(index / GROUP_PAGE);
+    else if (index >= GROUP_PAGE) all.value = true;
+  }, [sel]);
+
   return (
     <div class={`findings__group findings__group--${s}`}>
       <h3 class="findings__group-title" id={`group-${s}`}>
@@ -138,13 +144,27 @@ function FindingGroup({
         {/* The info toggle already explains info findings. */}
         {s !== 'info' && <span class="findings__group-hint">{t.severityHint[s]}</span>}
       </h3>
+      {paged && (
+        <ResultPager
+          label={t.findings.rangeLabel(t.severity[s])}
+          page={page}
+          count={items.length}
+          size={GROUP_PAGE}
+        />
+      )}
       <ul class="findings__list" aria-labelledby={`group-${s}`}>
         {shown.map((f) => (
           <FindingItem key={f.id} f={f} />
         ))}
       </ul>
-      {shown.length < items.length && (
-        <button type="button" class="btn btn--ghost btn--small findings__more" onClick={onShowAll}>
+      {!paged && shown.length < items.length && (
+        <button
+          type="button"
+          class="btn btn--ghost btn--small findings__more"
+          onClick={() => {
+            all.value = true;
+          }}
+        >
           {t.findings.showRemaining(items.length - shown.length)}
         </button>
       )}
@@ -159,10 +179,6 @@ function FindingGroup({
 export function FindingsList({ findings }: { findings: Finding[] }) {
   const t = useT();
   const showInfo = useSignal(false);
-  const expanded = useSignal<ReadonlySet<Severity>>(new Set());
-  const expand = (s: Severity) => {
-    if (!expanded.value.has(s)) expanded.value = new Set([...expanded.value, s]);
-  };
   const root = useRef<HTMLElement>(null);
   const infoId = useId();
   const groups = SEVERITIES.map((s) => ({
@@ -175,8 +191,6 @@ export function FindingsList({ findings }: { findings: Finding[] }) {
     if (!sel || sel.origin === 'list') return;
     const f = findings.find((x) => x.id === sel.id);
     if (f?.severity === 'info' && !showInfo.value) showInfo.value = true;
-    if (f && findings.filter((x) => x.severity === f.severity).indexOf(f) >= GROUP_PAGE)
-      expand(f.severity);
     requestAnimationFrame(() => {
       root.current
         ?.querySelector(`#finding-${CSS.escape(sel.id)}`)
@@ -196,13 +210,7 @@ export function FindingsList({ findings }: { findings: Finding[] }) {
       {findings.length === 0 && <p class="findings__empty">{t.findings.empty}</p>}
       {info && warnings.length === 0 && <p class="findings__empty">{t.findings.onlyInfo}</p>}
       {warnings.map(({ s, items }) => (
-        <FindingGroup
-          key={s}
-          s={s}
-          items={items}
-          all={expanded.value.has(s)}
-          onShowAll={() => expand(s)}
-        />
+        <FindingGroup key={s} s={s} items={items} />
       ))}
       {info && (
         <div class="findings__info">
@@ -222,14 +230,7 @@ export function FindingsList({ findings }: { findings: Finding[] }) {
             <p class="findings__info-hint">{t.findings.infoHint}</p>
           </div>
           <div id={infoId} class="findings__info-body">
-            {showInfo.value && (
-              <FindingGroup
-                s="info"
-                items={info.items}
-                all={expanded.value.has('info')}
-                onShowAll={() => expand('info')}
-              />
-            )}
+            {showInfo.value && <FindingGroup s="info" items={info.items} />}
           </div>
         </div>
       )}

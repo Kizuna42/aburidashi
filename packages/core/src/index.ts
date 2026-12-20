@@ -1,3 +1,4 @@
+export { describeCoverage } from './coverageDetail';
 export * from './docx';
 export * from './html';
 export { makeIdFactory } from './ids';

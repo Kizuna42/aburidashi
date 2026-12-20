@@ -162,8 +162,7 @@ export interface Dict {
     lineLabel: (n: number) => string;
     invisibleChip: (count: number, first: string) => string;
     decodedPrefix: string;
-    truncatedLines: (shown: number, total: number) => string;
-    showAllLines: string;
+    section: string;
     beyondLimit: string;
     marksAt: (n: number, line: number) => string;
     jumpFirst: string;
@@ -224,8 +223,10 @@ export interface Dict {
     score: (n: number) => string;
     /** A long group shows its first findings; this button shows the rest. */
     showRemaining: (n: number) => string;
+    rangeLabel: (severity: string) => string;
   };
   aiEye: {
+    section: string;
     title: string;
     lead: string;
     hiddenTag: string;
@@ -291,14 +292,6 @@ export interface Dict {
     line: (line: number, column?: number) => string;
     /** Logical parts and DOCX package parts (exact paths, or the keys header, footer, footnotes, endnotes, settings, docprops, customxml). */
     part: Record<string, string>;
-  };
-  /** Engine coverage details ('pages 1-100 of 131', '3 comments' …) in words. */
-  coverageDetail: {
-    pages: (checked: number, total: number) => string;
-    comments: (n: number) => string;
-    fields: (n: number) => string;
-    paragraphs: (paragraphs: number, parts: number) => string;
-    layers: (hidden: number, total: number) => string;
   };
   about: {
     title: string;

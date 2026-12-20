@@ -1,13 +1,14 @@
 # 現状と残件
 
-Aburidashi の今の状態と、次にやることの正本です。作業を再開するときは最初にここを読み、作業を終えたら更新します。2026-12-18 時点の内容です。
+Aburidashi の今の状態と、次にやることの正本です。作業を再開するときは最初にここを読み、作業を終えたら更新します。2026-12-20 時点の内容です。
 
 ## 今の状態
 
 - 公開先: https://aburidashi.kizuna42.workers.dev （Cloudflare Workers の静的アセット。Worker のコードはなし）
 - リポジトリ: https://github.com/Kizuna42/aburidashi （public、既定ブランチは `main`、ライセンスは MIT）
-- CI: `.github/workflows/ci.yml` が push と PR のたびに lint・型検査・単体テスト・ビルド・E2E を回す。main は緑。
-- テスト: core の単体 874 件、web の単体 117 件、Playwright の E2E 50 件（スクリーンショット用 5 件は `SCREENSHOTS=1` のときだけ動く）。E2E は `pnpm e2e:live` で本番にも流せる。
+- CI は PR と main への push で lint・型検査・単体テスト・ビルド・E2E を実行する。各 Action は SHA で固定し、配布物にソースマップが入っていないことも検査する。
+- テストは core の単体 875 件、web の単体 136 件、Playwright の E2E 54 件。画像生成用 5 件は `SCREENSHOTS=1` のときだけ実行する。本番で同梱サンプルだけを確かめるには `pnpm --filter @aburidashi/web e2e:live e2e/samples.spec.ts e2e/i18n.spec.ts` を使う。
+- 検査範囲の詳細を日本語の画面と Markdown で読める。JSON の値は従来どおり。大量の印を含む原文と抽出した全文は区間ごとに表示し、同じ重要度の検出が 200 件を超える場合は 50 件ずつ切り替えられる。件数・全文コピー・書き出しは全件分。
 - 収益化はまだしていない（[PRODUCT.md](PRODUCT.md) の段階 0）。
 - アイデア選定で比べた他の案は、Git で追跡しない `docs/local/idea-selection.md` にある（この Mac の中だけ）。
 
@@ -33,9 +34,7 @@ Aburidashi の今の状態と、次にやることの正本です。作業を再
 - PDF: 文字の上に別の文字を重ね刷りする手口（overprint）と、その他の運び方を検出できない。注釈の `/Subj` と Popup は見ていない。
 - PDF: 水平スケール（Tz）で区切られた語句は、つないだときに空白が消える。
 - DOCX の解析が Web Worker ではなくメインスレッドで動く。
-- 日本語の UI で、検査範囲の説明の一部が英語のまま出る。
 - 画面外から引き込んだ注記が、罫線や表の線と重なることがある。
-- CI の actions がコミットの SHA に固定されていない。本番にソースマップを出している。
 
 ## 作業環境の注意
 

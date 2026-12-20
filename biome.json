@@ -9,6 +9,7 @@
       "!**/playwright-report",
       "!**/*.pdf",
       "!**/*.docx",
+      "!docs/local",
       "!apps/web/public/samples",
       "!fixtures/out",
       "!**/.wrangler",

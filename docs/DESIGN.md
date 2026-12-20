@@ -31,6 +31,8 @@ without updating this document.**
    coverage check is `partial` or `skipped`, the JSON `summary` has `complete: false` and `incompleteChecks`
    (check ids; both fields optional in the schema, so older v1 reports still validate), and the Markdown has a
    "Partially scanned" / 「一部のみ検査」 line above the summary listing those checks with their detail.
+   The DOM-free `core.describeCoverage(detail, lang)` formats known coverage details for the UI and Japanese
+   Markdown. English Markdown and JSON keep the engine's wording. Unknown values pass through as text.
 8. JA/EN UI; pages `/`, `/about`, `/coverage`.
 
 Non-goals (MVP): OCR, glyph-remap (ToUnicode) attacks, PPTX/XLSX/images, encrypted PDFs, accounts, server-side
@@ -397,6 +399,12 @@ TODO: do the move. Until then, rename a label in both places in the same change.
    ("情報 n 件を表示" / "Show n info findings", `aria-expanded` + `aria-controls`) with a one-line explanation;
    the summary still counts them, and selecting an info box in the viewer opens the list. When every finding
    is info, the list says so ("重大・高・中の検出はありません…") instead of looking empty.
+   Each severity group initially shows up to 50 findings. Groups up to 200 can expand in place. Larger
+   groups have a keyboard-accessible range selector and previous/next buttons. Selecting a mark jumps to
+   the matching range. The source viewer renders up to 4,000 lines per section, with a further limit of
+   1,024 pieces when there are marks. The AI reader shows up to 512 segments. Sections can differ between
+   readers. A long line keeps its number across sections. Browser find searches the rendered sections.
+   Counts, the AI reader's copy button and exports always use the full result.
 3. **/about** — the method explained with diagrams (A, B, A−B), ethics (canaries, no stripping), limits.
 4. **/coverage** — what is checked per format, what is not (OCR, glyph remap…), thresholds.
 

@@ -1,6 +1,15 @@
 import { DEFAULT_SETTINGS } from '@aburidashi/core/types';
 import type { Page } from '@playwright/test';
-import { dicts, expect, openSample, sampleById, test, waitForResult, xrayViewer } from './fixtures';
+import {
+  dicts,
+  expect,
+  exportJsonReport,
+  openSample,
+  sampleById,
+  test,
+  waitForResult,
+  xrayViewer,
+} from './fixtures';
 
 const t = dicts.ja;
 
@@ -87,6 +96,147 @@ test.describe('summary', () => {
 });
 
 test.describe('findings list', () => {
+  test('a dense line stays navigable without losing the full report or the AI copy', async ({
+    page,
+  }) => {
+    // Leave the user's system clipboard alone.
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        value: {
+          writeText: async (value: string) => {
+            document.body.dataset.copied = value;
+          },
+        },
+      });
+    });
+    const entries = Array.from({ length: 1101 }, (_, i) => `record-${i + 1}.`);
+    const line = entries
+      .map((text) => `<span style="color:white;background:white">${text}</span>`)
+      .join('');
+    await page.goto('/');
+    await fileInput(page).setInputFiles({
+      name: 'dense.html',
+      mimeType: 'text/html',
+      buffer: Buffer.from(`<!doctype html><body>\n${line}`),
+    });
+    await waitForResult(page, 'dense.html');
+    const source = xrayViewer(page);
+    const ai = page.locator('.ai-eye');
+    const marks = source.locator('mark.tm');
+    const hidden = ai.locator('mark.ai-hidden');
+    await expect(marks.first()).toContainText('record-1.');
+    expect(await marks.count()).toBeLessThan(1000);
+    expect(await hidden.count()).toBeLessThan(1000);
+    const report = await exportJsonReport(page);
+    expect(report.findings).toHaveLength(entries.length);
+    const choices = page.locator('.findings__pager select');
+    await choices.selectOption('22');
+    await page.locator('.finding__head').press('Enter');
+    await expect(marks.last()).toHaveClass(/is-selected/);
+    await expect(marks.last()).toContainText('record-1101.');
+    await expect(source.locator('.src-ln').last()).toHaveText('2');
+    await expect(hidden.last()).toHaveClass(/is-selected/);
+    await expect(hidden.last()).toContainText('record-1101.');
+    await ai.getByRole('button', { name: t.aiEye.copy }).click();
+    const copied = await page.locator('body').getAttribute('data-copied');
+    expect(copied?.replace(/\s/g, '')).toBe(entries.join(''));
+    await source.getByRole('button', { name: t.xray.jumpFirst }).click();
+    await expect(marks.first()).toContainText('record-1.');
+    await ai.getByRole('combobox').selectOption('0');
+    await hidden.first().click();
+    await expect(choices).toHaveValue('0');
+    await expect(marks.first()).toHaveClass(/is-selected/);
+    await source.getByRole('button', { name: t.xray.next }).press('Enter');
+    await expect(source.getByRole('combobox')).toHaveValue('1');
+    await expect(source.locator('.src-ln').first()).toHaveText('2');
+    await page.setViewportSize({ width: 320, height: 720 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      320,
+    );
+  });
+
+  test('a distant mark opens its own batch and the keyboard can reach every finding', async ({
+    page,
+  }) => {
+    const rows = Array.from(
+      { length: 251 },
+      (_, i) => `<span style="color:#fff;background:#fff">entry ${i + 1}</span>`,
+    );
+    await page.goto('/');
+    await fileInput(page).setInputFiles({
+      name: 'rows.html',
+      mimeType: 'text/html',
+      buffer: Buffer.from(`<!doctype html><body>${rows.join('\n')}`),
+    });
+    await waitForResult(page, 'rows.html');
+    const cards = page.locator('.finding');
+    await expect(cards).toHaveCount(50);
+    const last = xrayViewer(page).locator('mark.tm').last();
+    await last.click();
+    await expect(cards.filter({ hasText: 'entry 251' })).toHaveClass(/is-selected/);
+    expect(await cards.count()).toBe(1);
+    const pager = page.locator('.findings__pager');
+    const ranges = pager.getByRole('combobox');
+    await expect(ranges).toHaveValue('5');
+    await expect(pager.getByRole('button', { name: t.xray.next })).toBeDisabled();
+    await pager.getByRole('button', { name: t.xray.prev }).press('Enter');
+    await expect(cards).toHaveCount(50);
+    await expect(cards.first()).toContainText('entry 201');
+    await pager.getByRole('button', { name: t.xray.next }).press('Enter');
+    await expect(ranges).toBeFocused({ timeout: 2000 });
+    await ranges.selectOption('0');
+    await expect(cards.first().locator('.snippet')).toHaveText('entry 1');
+    await expect(pager.getByRole('button', { name: t.xray.prev })).toBeDisabled();
+    await pager.getByRole('button', { name: t.xray.next }).press('Enter');
+    await expect(cards.first()).toContainText('entry 51');
+    await cards.first().getByRole('button').first().press('Enter');
+    await expect(xrayViewer(page).locator('mark.is-selected')).toContainText('entry 51');
+    await page.setViewportSize({ width: 320, height: 720 });
+    await expect(pager).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      320,
+    );
+  });
+
+  test('a folded info group reveals the selected range below the mobile header', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 720 });
+    await page.goto('/');
+    await fileInput(page).setInputFiles([
+      {
+        name: 'large.txt',
+        mimeType: 'text/plain',
+        buffer: Buffer.from('word\u2060joiner\n'.repeat(249)),
+      },
+      { name: 'small.txt', mimeType: 'text/plain', buffer: Buffer.from('word\u2060joiner') },
+    ]);
+    await waitForResult(page, 'large.txt');
+    await expect(page.locator('.finding')).toHaveCount(0);
+    const marks = xrayViewer(page).locator('mark.tm');
+    await expect(marks).toHaveCount(249);
+    await marks.last().click();
+    const group = page.locator('.findings__group--info');
+    await expect(group.locator('select')).toHaveValue('4');
+    await expect(group.locator('.finding').last()).toHaveClass(/is-selected/);
+    await group
+      .locator('.finding')
+      .nth(25)
+      .evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    const pager = group.locator('.findings__pager');
+    const top = await page
+      .locator('.site-header')
+      .evaluate((el) => el.getBoundingClientRect().bottom);
+    expect(await pager.evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(
+      top - 1,
+    );
+    await page.getByText('small.txt', { exact: true }).first().click();
+    await waitForResult(page, 'small.txt');
+    await page.getByRole('button', { name: t.findings.showInfo(1) }).click();
+    await expect(group.locator('.finding')).toHaveCount(1);
+    await expect(pager).toHaveCount(0);
+  });
+
   test('a long group renders its first cards and the rest on request', async ({ page }) => {
     const n = 120;
     const lines = Array.from(

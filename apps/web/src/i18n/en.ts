@@ -184,8 +184,7 @@ export const en: Dict = {
     invisibleChip: (count, first) =>
       `${plural(count, 'invisible character', 'invisible characters')} starting at ${first}`,
     decodedPrefix: 'decoded',
-    truncatedLines: (s, t) => `Showing ${s} of ${t} lines`,
-    showAllLines: 'Show all lines',
+    section: 'Source section',
     beyondLimit: 'Past the rendering limit — judged from structure only.',
     marksAt: (n, line) =>
       `${n} ${n === 1 ? 'mark' : 'marks'} in this file; the first is on line ${line}.`,
@@ -245,8 +244,10 @@ export const en: Dict = {
     select: 'Show in viewer',
     score: (n) => `risk ${n}`,
     showRemaining: (n) => `Show ${plural(n, 'more finding', 'more findings')}`,
+    rangeLabel: (s) => `Range of ${s} findings`,
   },
   aiEye: {
+    section: 'Extracted text section',
     title: 'The full text, through AI eyes',
     lead: 'This is the character stream an AI receives. Red parts never meet a human eye on the page.',
     hiddenTag: 'hidden',
@@ -570,15 +571,6 @@ export const en: Dict = {
       docprops: 'document properties',
       customxml: 'custom XML data',
     },
-  },
-  coverageDetail: {
-    pages: (checked, total) =>
-      checked === 0 ? `none of ${total} pages` : `pages 1–${checked} of ${total}`,
-    comments: (n) => plural(n, 'comment', 'comments'),
-    fields: (n) => plural(n, 'field', 'fields'),
-    paragraphs: (p, parts) =>
-      `${plural(p, 'paragraph', 'paragraphs')} in ${plural(parts, 'part', 'parts')}`,
-    layers: (h, n) => `${h} of ${plural(n, 'layer', 'layers')} hidden`,
   },
   about: {
     title: 'How it works, and why',
