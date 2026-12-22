@@ -9,7 +9,10 @@
     ".": "./src/index.ts",
     "./types": "./src/types.ts",
     "./docx": "./src/docx/index.ts",
-    "./report": "./src/report.ts"
+    "./report": "./src/report.ts",
+    "./limits": "./src/limits.ts",
+    "./scan-file": "./src/scan-file.ts",
+    "./pdf-engine": "./src/pdf/engine.ts"
   },
   "scripts": {
     "test": "vitest run",
@@ -17,10 +20,12 @@
   },
   "dependencies": {
     "jszip": "3.10.2",
-    "@xmldom/xmldom": "0.9.12",
-    "zod": "4.6.7"
+    "@xmldom/xmldom": "0.9.12"
   },
   "devDependencies": {
-    "vitest": "5.1.2"
+    "@napi-rs/canvas": "1.2.1",
+    "pdfjs-dist": "6.5.438",
+    "vitest": "5.1.2",
+    "zod": "4.6.7"
   }
 }

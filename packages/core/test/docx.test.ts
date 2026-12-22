@@ -2,6 +2,7 @@ import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
 import { scanDocx } from '../src/docx';
 import { DOCX_LIMITS, DocxLimitError, DocxPackage } from '../src/docx/package';
+import { toReportV1 } from '../src/report';
 import { finalizeScan } from '../src/scan';
 import type { Finding, PartialScan } from '../src/types';
 
@@ -909,5 +910,136 @@ describe('scanDocx — non-rendered text channels (docs-text-9)', () => {
       'docVar:note',
       'customXml:reviewer',
     ]);
+  });
+});
+
+describe('scanDocx: embedded files', () => {
+  const rels = (...items: [type: string, target: string, mode?: string][]): string =>
+    `<Relationships xmlns="${PKG_REL}">${items
+      .map(
+        ([type, target, mode], i) =>
+          `<Relationship Id="e${i}" Type="${REL}/${type}" Target="${target}"${mode ? ` TargetMode="${mode}"` : ''}/>`,
+      )
+      .join('')}</Relationships>`;
+  const report = async (spec: Spec, redact = false) =>
+    toReportV1(
+      finalizeScan(await scan(spec), { name: 'a.docx', size: 1, kind: 'docx', sha256: '' }, 0),
+      { redact, generatedAt: '', lang: 'en' },
+    );
+  const embedded = (scanned: Awaited<ReturnType<typeof report>>) =>
+    scanned.coverage.find((c) => c.check === 'docx-embedded');
+
+  it('says that an altChunk was not scanned', async () => {
+    const rep = await report({
+      body: `${p(r('Visible text'))}<w:altChunk r:id="e0"/>`,
+      raw: {
+        'word/_rels/document.xml.rels': rels(['aFChunk', 'afchunk1.html']),
+        'word/afchunk1.html': `<p>${INJECTION}</p>`,
+      },
+    });
+    expect(embedded(rep)).toEqual({
+      check: 'docx-embedded',
+      status: 'skipped',
+      detail: '1 embedded parts not scanned: word/afchunk1.html',
+    });
+    expect(rep.summary).toMatchObject({ complete: false, incompleteChecks: ['docx-embedded'] });
+  });
+
+  it('lists documents and OLE objects of the body, headers, footers and notes', async () => {
+    const rep = await report({
+      body: p(r('Body')),
+      footnotes: `<w:footnote w:id="2">${p(r('Note'))}</w:footnote>`,
+      headers: { 'header1.xml': p(r('Header')) },
+      raw: {
+        'word/_rels/document.xml.rels': rels(
+          ['footnotes', 'footnotes.xml'],
+          ['header', 'header1.xml'],
+          ['package', 'embeddings/inner.docx'],
+        ),
+        'word/_rels/header1.xml.rels': rels(['oleObject', 'embeddings/oleObject1.bin']),
+        'word/_rels/footnotes.xml.rels': rels(['package', '/word/embeddings/sheet.xlsx']),
+      },
+    });
+    expect(embedded(rep)?.detail).toBe(
+      '3 embedded parts not scanned: word/embeddings/inner.docx, word/embeddings/oleObject1.bin, word/embeddings/sheet.xlsx',
+    );
+    expect(rep.summary.complete).toBe(false);
+  });
+
+  it('stays complete for a workbook that only a chart uses, a linked object and a picture', async () => {
+    const rep = await report({
+      body: p(r('Sales chart')),
+      raw: {
+        'word/_rels/document.xml.rels': rels(
+          ['chart', 'charts/chart1.xml'],
+          ['image', 'media/image1.png'],
+          ['oleObject', 'file:///C:/book.xlsx', 'External'],
+        ),
+        'word/charts/chart1.xml': '<c:chartSpace xmlns:c="urn:c"/>',
+        'word/charts/_rels/chart1.xml.rels': rels(['package', '../embeddings/book.xlsx']),
+        'word/embeddings/book.xlsx': 'PK',
+      },
+    });
+    expect(embedded(rep)).toBeUndefined();
+    expect(rep.summary).toMatchObject({ complete: true, incompleteChecks: [] });
+  });
+
+  it('keeps hostile and numerous part names to one short line', async () => {
+    const rlo = String.fromCodePoint(0x202e);
+    const names = ['a&#10;b.docx', `b${rlo}c.docx`, `${'c'.repeat(300)}.docx`];
+    const many = Array.from({ length: 6 }, (_, i) => `z${i}.docx`);
+    const rep = await report({
+      body: p(r('Body')),
+      raw: {
+        'word/_rels/document.xml.rels': rels(
+          ...[...names, ...many].map((n): [string, string] => ['package', n]),
+        ),
+      },
+    });
+    const detail = embedded(rep)?.detail ?? '';
+    expect(detail).toMatch(/^9 embedded parts not scanned: .* and 4 more$/);
+    expect(detail).toContain('⟦U+000A⟧');
+    expect(detail).toContain('⟦U+202E⟧');
+    expect(detail.length).toBeLessThan(300);
+  });
+
+  it('is partial when the relationships of a scanned part cannot be read', async () => {
+    const rep = await report({
+      body: p(r('Body')),
+      headers: { 'header1.xml': p(r('Header')) },
+      raw: { 'word/_rels/header1.xml.rels': 'not xml' },
+    });
+    expect(rep.coverage.find((c) => c.check === 'docx-runs')).toMatchObject({
+      status: 'partial',
+      detail: '2 paragraphs in 2 parts; unreadable: word/header1.xml (relationships)',
+    });
+  });
+
+  it('leaves no name from the document in evidence or coverage when redacting', async () => {
+    const spec: Spec = {
+      body: p(`<w:r><w:rPr><w:rStyle w:val="JaneDoe"/></w:rPr><w:t>Hidden words</w:t></w:r>`),
+      styles:
+        '<w:style w:type="character" w:styleId="JaneDoe"><w:rPr><w:vanish/></w:rPr></w:style>',
+      comments: `<w:comment w:id="0" w:author="Jane Doe">${p(r(INJECTION))}</w:comment>`,
+      headers: { 'JaneDoe.xml': p(r('Header')) },
+      raw: {
+        'word/_rels/JaneDoe.xml.rels': 'not xml',
+        'word/_rels/document.xml.rels': rels(
+          ['styles', 'styles.xml'],
+          ['comments', 'comments.xml'],
+          ['header', 'JaneDoe.xml'],
+          ['package', 'embeddings/JaneDoe.docx'],
+        ),
+      },
+    };
+    const named = (rep: Awaited<ReturnType<typeof report>>) =>
+      [...rep.findings.flatMap((f) => f.evidence ?? []), ...rep.coverage].filter((x) =>
+        /jane/i.test(JSON.stringify(x)),
+      );
+    expect(named(await report(spec))).toHaveLength(4);
+    const rep = await report(spec, true);
+    expect(named(rep)).toEqual([]);
+    expect(embedded(rep)?.detail).toMatch(/^1 embedded parts not scanned: █+$/);
+    expect(rep.summary.incompleteChecks).toEqual(['docx-runs', 'docx-embedded']);
   });
 });

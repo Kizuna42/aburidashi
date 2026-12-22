@@ -237,13 +237,19 @@ importers:
       jszip:
         specifier: 3.10.2
         version: 3.10.2
-      zod:
-        specifier: 4.6.7
-        version: 4.6.7
     devDependencies:
+      '@napi-rs/canvas':
+        specifier: 1.2.1
+        version: 1.2.1
+      pdfjs-dist:
+        specifier: 6.5.438
+        version: 6.5.438
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.16))
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
 
   tools/fixtures:
     dependencies:
@@ -2474,7 +2480,6 @@ snapshots:
       '@napi-rs/canvas-linux-x64-musl': 1.2.1
       '@napi-rs/canvas-win32-arm64-msvc': 1.2.1
       '@napi-rs/canvas-win32-x64-msvc': 1.2.1
-    optional: true
 
   '@oxc-project/types@0.162.0': {}
 

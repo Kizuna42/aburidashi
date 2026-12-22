@@ -235,3 +235,53 @@ export function walkTextOps(
   }
   return out;
 }
+
+/**
+ * Page-space rects (points, origin top-left) of the pictures an operator list paints: each is the unit square
+ * under the current transform. base is the transform of the page's scale-1 viewport; image holds the codes of
+ * the operators that paint one picture. Clipping is ignored, so a rect can be larger than what shows. Needs the
+ * list of page.getOperatorList(): the one pdf.js renders from merges repeated images, so the recorded boxes of a
+ * render do not line up with it, and an image that cannot be decoded has no recorded box at all.
+ */
+export function walkImageRects(
+  fnArray: ArrayLike<number>,
+  argsArray: ArrayLike<unknown>,
+  ops: PdfOpsCodes,
+  image: ReadonlySet<number>,
+  base: readonly number[],
+): Rect[] {
+  const page = toMatrix(base) ?? IDENTITY;
+  const stack: Matrix[] = [];
+  let ctm = page;
+  const apply = (m: Matrix | null) => {
+    if (m) ctm = multiply(m, ctm);
+  };
+  const out: Rect[] = [];
+  for (let i = 0; i < fnArray.length; i++) {
+    const fn = fnArray[i] ?? -1;
+    const raw = argsArray[i];
+    const args: readonly unknown[] = Array.isArray(raw) ? raw : [];
+    if (fn === ops.save) {
+      stack.push(ctm);
+    } else if (fn === ops.restore || fn === ops.paintFormXObjectEnd || fn === ops.endAnnotation) {
+      ctm = stack.pop() ?? page;
+    } else if (fn === ops.paintFormXObjectBegin) {
+      stack.push(ctm);
+      apply(toMatrix(args[0]));
+    } else if (fn === ops.transform) {
+      apply(toMatrix(args.length >= 6 ? args : args[0]));
+    } else if (fn === ops.beginAnnotation) {
+      // [id, rect, transform, matrix, …]: an appearance stream starts from the page, not the current state.
+      stack.push(ctm);
+      ctm = page;
+      apply(toMatrix(args[2]));
+      apply(toMatrix(args[3]));
+    } else if (image.has(fn)) {
+      const [a, b, c, d, e, f] = ctm;
+      const x = e + Math.min(0, a) + Math.min(0, c);
+      const y = f + Math.min(0, b) + Math.min(0, d);
+      out.push({ x, y, w: Math.abs(a) + Math.abs(c), h: Math.abs(b) + Math.abs(d) });
+    }
+  }
+  return out;
+}

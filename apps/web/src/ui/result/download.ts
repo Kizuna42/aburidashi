@@ -1,4 +1,4 @@
-// Loaded on first export (see ExportMenu): the report builder pulls in zod, kept out of the entry chunk.
+// Loaded on first export (see ExportMenu): the report builder is kept out of the entry chunk.
 import type { Lang, ScanResult } from '@aburidashi/core';
 import { reportToMarkdown, toReportV1 } from '@aburidashi/core/report';
 

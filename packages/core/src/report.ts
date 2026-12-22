@@ -1,75 +1,59 @@
-import { z } from 'zod';
 import { describeCoverage } from './coverageDetail';
-import type { Lang, Location, ScanResult } from './types';
+import { redactCoverageDetail, redactEvidence, redactText } from './redact';
+import type { Evidence, Hiddenness, Lang, Location, ScanResult, Severity } from './types';
+import { codePointLabel, INVISIBLE, visibleLine } from './visible';
 
-/** zod schema of the exported JSON report (schema id 'aburidashi.report/v1'). */
-export const ReportV1Schema = z.object({
-  schema: z.literal('aburidashi.report/v1'),
-  engine: z.string(),
-  generatedAt: z.string(),
-  file: z.object({ name: z.string(), size: z.number(), kind: z.string(), sha256: z.string() }),
-  summary: z.object({
-    counts: z.object({
-      critical: z.number(),
-      high: z.number(),
-      medium: z.number(),
-      info: z.number(),
-    }),
-    aiOnlyChars: z.number(),
-    totalChars: z.number(),
+/** The exported JSON report. Its zod schema is in test/report-schema.ts, so callers do not load zod. */
+export interface ReportV1 {
+  schema: 'aburidashi.report/v1';
+  engine: string;
+  generatedAt: string;
+  file: { name: string; size: number; kind: string; sha256: string };
+  summary: {
+    counts: Record<Severity, number>;
+    aiOnlyChars: number;
+    totalChars: number;
     /**
      * false when a coverage check is 'partial' or 'skipped' (findings then cover only part of the file).
      * Optional: reports written before it was added omit it.
      */
-    complete: z.boolean().optional(),
+    complete?: boolean;
     /** The checks that are 'partial' or 'skipped', in coverage order (empty when complete). */
-    incompleteChecks: z.array(z.string()).optional(),
-  }),
-  findings: z.array(
-    z.object({
-      id: z.string(),
-      technique: z.string(),
-      severity: z.enum(['critical', 'high', 'medium', 'info']),
-      hiddenness: z.enum(['certain', 'likely', 'possible']),
-      score: z.number(),
-      location: z.record(z.string(), z.unknown()),
-      text: z.string(),
-      decoded: z.string().optional(),
-      phraseCategories: z.array(z.string()),
-      notes: z.array(z.string()),
-    }),
-  ),
-  coverage: z.array(
-    z.object({ check: z.string(), status: z.string(), detail: z.string().optional() }),
-  ),
-  disclaimer: z.string(),
-});
-export type ReportV1 = z.infer<typeof ReportV1Schema>;
+    incompleteChecks?: string[];
+  };
+  findings: {
+    id: string;
+    technique: string;
+    severity: Severity;
+    hiddenness: Hiddenness;
+    score: number;
+    location: Record<string, unknown>;
+    text: string;
+    decoded?: string;
+    phraseCategories: string[];
+    /** Ids of the phrase rules that matched. Optional: reports written before it was added omit it. */
+    phraseRules?: string[];
+    notes: string[];
+    /** Why the text counts as hidden (DESIGN.md §4). Optional for the same reason. */
+    evidence?: Evidence[];
+  }[];
+  coverage: { check: string; status: string; detail?: string }[];
+  disclaimer: string;
+}
 
 type ReportFinding = ReportV1['findings'][number];
 
-const REDACT_KEEP = 12;
-const REDACTION_MARK = '█';
-
 const DISCLAIMER: Record<Lang, string> = {
   ja:
-    '検出されなかったことは安全を意味しません。Aburidashi は既知の隠し方をブラウザ内で機械的に調べるツールです。' +
+    '検出されなかったことは安全を意味しません。Aburidashi は既知の隠し方をお使いの端末の中で機械的に調べるツールです。' +
     '画像内の文字（OCR）やグリフの差し替えなど、検査範囲で対象外とした手口は検出できません。' +
     'この結果だけで、文書を AI に渡しても安全だと判断しないでください。',
   en:
     'No findings does not mean the document is safe. Aburidashi checks for known hiding techniques, ' +
-    'mechanically and inside your browser. Techniques the coverage table marks as not covered, such as text ' +
+    'mechanically and on your device. Techniques the coverage table marks as not covered, such as text ' +
     'inside images (OCR) or glyph remapping, are not detected. Do not treat this report alone as proof that ' +
     'the document is safe to give to an AI.',
 };
-
-/** Keeps the first 12 code points and masks every later one, so the length in code points is unchanged. */
-function redact(text: string): string {
-  let out = '';
-  let i = 0;
-  for (const ch of text) out += i++ < REDACT_KEEP ? ch : REDACTION_MARK;
-  return out;
-}
 
 function copyLocation(location: Location): Record<string, unknown> {
   const out: Record<string, unknown> = {};
@@ -87,12 +71,15 @@ function isIncomplete(c: { status: string }): boolean {
   return INCOMPLETE_STATUSES.has(c.status);
 }
 
-/** ScanResult → ReportV1. redact: replace finding text/decoded after the first 12 chars with '█' of the same length. */
+/**
+ * ScanResult → ReportV1. redact: replace finding text and decoded text after the first 12 chars, and names from
+ * the document in evidence and coverage details completely, with '█' of the same length.
+ */
 export function toReportV1(
   result: ScanResult,
   opts: { redact: boolean; generatedAt: string; lang: Lang },
 ): ReportV1 {
-  const conceal = opts.redact ? redact : (text: string) => text;
+  const conceal = opts.redact ? redactText : (text: string) => text;
   const { name, size, kind, sha256 } = result.file;
   const incompleteChecks = result.coverage.filter(isIncomplete).map((c) => c.check);
   return {
@@ -117,12 +104,18 @@ export function toReportV1(
       text: conceal(f.text),
       ...(f.decoded === undefined ? {} : { decoded: conceal(f.decoded) }),
       phraseCategories: [...new Set(f.phraseHits.map((h) => h.category))],
+      phraseRules: [...new Set(f.phraseHits.map((h) => h.ruleId))],
       notes: [...f.notes],
+      evidence: f.evidence.map((e) =>
+        opts.redact ? redactEvidence(e) : { method: e.method, metrics: { ...e.metrics } },
+      ),
     })),
     coverage: result.coverage.map((c) => ({
       check: c.check,
       status: c.status,
-      ...(c.detail === undefined ? {} : { detail: c.detail }),
+      ...(c.detail === undefined
+        ? {}
+        : { detail: opts.redact ? redactCoverageDetail(c.detail) : c.detail }),
     })),
     disclaimer: DISCLAIMER[opts.lang],
   };
@@ -250,6 +243,7 @@ const JA: Strings = {
     'docx-runs': 'Word 文字書式',
     'docx-comments': 'Word コメント',
     'docx-metadata': 'Word 文書プロパティ',
+    'docx-embedded': 'Word 埋め込みファイル',
     'html-computed-style': 'HTML 計算済みスタイル',
     'html-source': 'HTML ソース',
     'md-source': 'Markdown ソース',
@@ -352,6 +346,7 @@ const EN: Strings = {
     'docx-runs': 'Word run formatting',
     'docx-comments': 'Word comments',
     'docx-metadata': 'Word document properties',
+    'docx-embedded': 'Files embedded in Word',
     'html-computed-style': 'HTML computed style',
     'html-source': 'HTML source',
     'md-source': 'Markdown source',
@@ -365,8 +360,6 @@ const SEVERITY_ORDER = ['critical', 'high', 'medium', 'info'] as const;
 const SNIPPET_MAX = 120;
 const NONE = '—';
 
-/** Characters a reader cannot see: controls, format characters, variation selectors and other ignorables. */
-const INVISIBLE = /[\p{Cc}\p{Cf}\p{Variation_Selector}\p{Default_Ignorable_Code_Point}]/u;
 const LINE_BREAK = /\r\n|[\n\r\v\f\p{Zl}\p{Zp}]/gu;
 /** Inline Markdown/GFM syntax characters, escaped with a backslash so hostile text stays literal. */
 const MARKDOWN_SPECIAL = /[\\`*_[\]<>|~&$]/g;
@@ -391,17 +384,6 @@ function code(text: string): string {
   const fence = '`'.repeat(longestRun + 1);
   const pad = text.startsWith('`') || text.endsWith('`') ? ' ' : '';
   return `${fence}${pad}${text.replaceAll('|', '\\|')}${pad}${fence}`;
-}
-
-/** Text for a code span: one line, invisible and bidi characters shown as U+XXXX. */
-function singleLineCode(text: string): string {
-  return Array.from(text.replace(LINE_BREAK, ' '))
-    .map((ch) => (INVISIBLE.test(ch) ? `⟦${codePointLabel(ch)}⟧` : ch))
-    .join('');
-}
-
-function codePointLabel(ch: string): string {
-  return `U+${(ch.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0')}`;
 }
 
 /**
@@ -501,7 +483,7 @@ function formatLocation(location: Record<string, unknown>, s: Strings): string {
   if (line !== undefined) parts.push(s.line(line, num('column')));
   else if (offset !== undefined && page === undefined) parts.push(s.offset(offset));
   const selector = str('selector');
-  if (selector !== undefined) parts.push(code(singleLineCode(selector)));
+  if (selector !== undefined) parts.push(code(visibleLine(selector)));
   return parts.join(' · ') || NONE;
 }
 

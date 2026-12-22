@@ -9,7 +9,7 @@ import { useAnchoredPopover } from '../components/popover';
 type DownloadModule = typeof import('./download');
 let downloadModule: Promise<DownloadModule> | undefined;
 
-/** The report builder (zod schema, Markdown writer) loads on first export so the entry chunk stays light. */
+/** The report builder (Markdown writer, labels) loads on first export so the entry chunk stays light. */
 function loadDownload(): Promise<DownloadModule> {
   downloadModule ??= import('./download').catch((e: unknown) => {
     downloadModule = undefined;

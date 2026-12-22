@@ -479,6 +479,7 @@ export const ja: Dict = {
     'docx-runs': 'Word の書式',
     'docx-comments': 'Word コメント',
     'docx-metadata': 'Word プロパティ',
+    'docx-embedded': 'Word に埋め込まれたファイル',
     'html-computed-style': 'HTML の計算済みスタイル',
     'html-source': 'HTML ソース',
     'md-source': 'Markdown ソース',
@@ -751,7 +752,8 @@ export const ja: Dict = {
     ],
     limitsTitle: '調べないもの',
     limits: [
-      '画像の中の文字（OCR）。スキャンした PDF やスクリーンショットは対象外です。',
+      '画像の中の文字（OCR）。スキャンした PDF やスクリーンショットは対象外です。PDF に文字のない画像だけのページがあれば、結果に表示します。',
+      'Word 文書に埋め込まれたファイル（取り込んだ HTML、添付した文書、OLE オブジェクト）。未検査のものとして結果に表示します。',
       'フォントのグリフ差し替え（ToUnicode の改変）。',
       '暗号化された PDF、PPTX・XLSX・画像ファイル。',
       '半透明の画像で部分的に隠された文字、クリップ系の描画モードは誤判定することがあります。',

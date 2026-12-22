@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { optionalContentKey, type PdfOpsCodes, walkTextOps } from '../src/pdf';
+import { walkImageRects } from '../src/pdf/oplist';
 import type { Rect } from '../src/types';
 
 const OPS = {
@@ -283,5 +284,69 @@ describe('optionalContentKey', () => {
     expect(optionalContentKey(md)).not.toMatch(/\s/);
     expect(optionalContentKey(null)).toBeNull();
     expect(optionalContentKey({ type: 'Other' })).toBeNull();
+  });
+});
+
+describe('walkImageRects', () => {
+  const IMAGE = 85;
+  /** Scale-1 viewport of a 400 x 800 pt page: y points down from the top. */
+  const BASE = [1, 0, 0, -1, 0, 800];
+  const rects = (list: Op[], base: number[] = BASE) =>
+    walkImageRects(
+      list.map(([fn]) => fn),
+      list.map(([, args]) => args),
+      OPS,
+      new Set([IMAGE]),
+      base,
+    );
+  const image: Op = [IMAGE, ['img_p0_1', 10, 10]];
+
+  it('places each picture under its own transform, repeated ones too', () => {
+    const strip = (y: number): Op[] => [
+      [OPS.save, null],
+      [OPS.transform, [400, 0, 0, 100, 0, y]],
+      image,
+      [OPS.restore, null],
+    ];
+    expect(rects([...strip(700), ...strip(600)])).toEqual([
+      { x: 0, y: 0, w: 400, h: 100 },
+      { x: 0, y: 100, w: 400, h: 100 },
+    ]);
+  });
+
+  it('follows form XObjects, flipped and rotated matrices, and the page rotation', () => {
+    expect(
+      rects([
+        [OPS.paintFormXObjectBegin, [[2, 0, 0, 2, 10, 20], null]],
+        [OPS.transform, [50, 0, 0, -50, 0, 50]],
+        image,
+        [OPS.paintFormXObjectEnd, null],
+        [OPS.transform, [0, 60, -30, 0, 30, 0]],
+        image,
+      ]),
+    ).toEqual([
+      { x: 10, y: 680, w: 100, h: 100 },
+      { x: 0, y: 740, w: 30, h: 60 },
+    ]);
+    // /Rotate 90: the viewport of the same page is 800 x 400.
+    expect(rects([[OPS.transform, [400, 0, 0, 800, 0, 0]], image], [0, 1, 1, 0, 0, 0])).toEqual([
+      { x: 0, y: 0, w: 800, h: 400 },
+    ]);
+  });
+
+  it('starts an annotation appearance from the page and returns to the page state after it', () => {
+    expect(
+      rects([
+        [OPS.transform, [9, 0, 0, 9, 9, 9]],
+        [OPS.beginAnnotation, ['5R', [0, 0, 1, 1], [1, 0, 0, 1, 100, 200], [1, 0, 0, 1, 0, 0]]],
+        [OPS.transform, [40, 0, 0, 40, 0, 0]],
+        image,
+        [OPS.endAnnotation, null],
+        image,
+      ]),
+    ).toEqual([
+      { x: 100, y: 560, w: 40, h: 40 },
+      { x: 9, y: 782, w: 9, h: 9 },
+    ]);
   });
 });

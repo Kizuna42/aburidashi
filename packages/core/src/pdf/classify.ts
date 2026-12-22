@@ -31,6 +31,8 @@ export interface PdfPageAnalysis {
   /** Positioned items for the X-ray view (hidden flag + finding ids). */
   items: PageTextItem[];
   bodyFontMedianPt: number;
+  /** A scanned page whose invisible text mirrors the image (isOcrLayerPage). */
+  ocrLayer: boolean;
 }
 
 /** Hidden text overlapping this share of its area with visible text gets 'overlaps-visible-text'. */
@@ -277,7 +279,8 @@ export function analyzePdfPage(
   const { page, ops } = input;
   const { runs, bodyMedianPt } = classifyItems(ctx);
   const sequence = contentSequence(ctx, runs);
-  const groups = reportableGroups(isOcrLayerPage(ctx), groupHiddenRuns(sequence));
+  const ocrLayer = isOcrLayerPage(ctx);
+  const groups = reportableGroups(ocrLayer, groupHiddenRuns(sequence));
   const opsOnly = groupOpsOnly(opsOnlyTexts(ctx));
 
   const visibleRects = runs.flat().flatMap((r) => (r.verdict ? [] : [r.rect]));
@@ -398,7 +401,7 @@ export function analyzePdfPage(
     emit(text, true, ids);
   }
 
-  return { findings, aiText, items, bodyFontMedianPt: bodyMedianPt };
+  return { findings, aiText, items, bodyFontMedianPt: bodyMedianPt, ocrLayer };
 }
 
 /** Greedy in-order matching of text items to ops by normalized text containment. Returns op per item (or null). */

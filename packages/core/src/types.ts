@@ -165,6 +165,7 @@ export type CheckId =
   | 'docx-runs'
   | 'docx-comments'
   | 'docx-metadata'
+  | 'docx-embedded' // only present when the file embeds other files
   | 'html-computed-style'
   | 'html-source'
   | 'md-source'

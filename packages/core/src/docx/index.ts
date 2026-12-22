@@ -14,6 +14,7 @@ import {
   type TextMark,
 } from '../types';
 import { scanUnicode } from '../unicode';
+import { visibleLine } from '../visible';
 import { WHITE } from './color';
 import {
   appFields,
@@ -51,6 +52,11 @@ const META_MAX_PLAIN = 200;
 const NOTE_TYPES = new Set(['separator', 'continuationSeparator', 'continuationNotice']);
 const HIDDENNESS_RANK: Record<Hiddenness, number> = { certain: 2, likely: 1, possible: 0 };
 const MAX_EVIDENCE = 6;
+/** Relationship types whose target is a whole file of its own: imported content, Office files, OLE objects. */
+const EMBEDDED_TYPES = new Set(['afchunk', 'package', 'oleobject']);
+/** Embedded part names listed in the coverage detail, and the code points kept of each. */
+const MAX_EMBEDDED_LISTED = 5;
+const MAX_EMBEDDED_NAME = 80;
 
 interface Block {
   part: string;
@@ -352,6 +358,41 @@ export async function scanDocx(
   }
 }
 
+/**
+ * Files embedded through the given parts. A reader sees them (Word merges an aFChunk into the page) or can open
+ * them, and extractors may read them, but they are not scanned. A chart's own workbook hangs off the chart part
+ * and only repeats the chart's data, so it is not among them.
+ */
+async function embeddedParts(
+  pkg: DocxPackage,
+  sources: readonly string[],
+  onUnreadable: (relsOf: string) => void,
+): Promise<string[]> {
+  const found = new Set<string>();
+  for (const source of sources) {
+    try {
+      for (const rel of await pkg.rels(source)) {
+        if (EMBEDDED_TYPES.has(rel.type.toLowerCase())) found.add(rel.target);
+      }
+    } catch (e) {
+      if (e instanceof DocxLimitError || e instanceof RangeError) throw e;
+      onUnreadable(source);
+    }
+  }
+  return [...found].sort(byNaturalName);
+}
+
+/** 'N embedded parts not scanned: a, b and 3 more'. The names come from the file, so each is one safe line. */
+function embeddedDetail(names: readonly string[]): string {
+  const listed = names.slice(0, MAX_EMBEDDED_LISTED).map((name) => {
+    const chars = Array.from(name);
+    const cut = chars.length > MAX_EMBEDDED_NAME;
+    return visibleLine(cut ? `${chars.slice(0, MAX_EMBEDDED_NAME).join('')}…` : name);
+  });
+  const rest = names.length - listed.length;
+  return `${names.length} embedded parts not scanned: ${listed.join(', ')}${rest > 0 ? ` and ${rest} more` : ''}`;
+}
+
 async function scanPackage(pkg: DocxPackage): Promise<PartialScan> {
   const parts = await locateParts(pkg);
   const unreadable: string[] = [];
@@ -438,6 +479,16 @@ async function scanPackage(pkg: DocxPackage): Promise<PartialScan> {
   const metaCount = await scanMetadata(out, parts, optional);
   out.unicode();
 
+  const textParts = [
+    parts.main,
+    ...parts.headers,
+    ...parts.footers,
+    ...[parts.footnotes, parts.endnotes].filter((p) => p !== undefined),
+  ];
+  const embedded = await embeddedParts(pkg, textParts, (part) => {
+    unreadable.push(`${part} (relationships)`);
+  });
+
   const partCount = 1 + pageParts.length + (parts.footnotes ? 1 : 0) + (parts.endnotes ? 1 : 0);
   const nonText = [
     parts.comments,
@@ -466,6 +517,15 @@ async function scanPackage(pkg: DocxPackage): Promise<PartialScan> {
       status: unreadable.some((p) => nonText.slice(1).includes(p)) ? 'partial' : 'done',
       detail: `${metaCount} fields`,
     },
+    ...(embedded.length > 0
+      ? [
+          {
+            check: 'docx-embedded',
+            status: 'skipped',
+            detail: embeddedDetail(embedded),
+          } satisfies CoverageEntry,
+        ]
+      : []),
     { check: 'unicode', status: 'done' },
     { check: 'phrases', status: 'done' },
   ];
