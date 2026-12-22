@@ -52,7 +52,12 @@ export function scanTextLike(text: string, syntax: 'plain' | 'markdown'): Partia
   const constructs = markdown ? findMarkdownConstructs(text) : [];
   const mdFindings = constructs.map((c) => constructFinding(text, c, idFactory(), lines));
   if (markdown) {
-    const covered = (a: MdAttribute) => constructs.some((c) => a.start < c.end && a.end > c.start);
+    // Both lists are in source order and constructs do not overlap, so one pass over them is enough.
+    let next = 0;
+    const covered = (a: MdAttribute): boolean => {
+      while ((constructs[next]?.end ?? Number.POSITIVE_INFINITY) <= a.start) next++;
+      return (constructs[next]?.start ?? Number.POSITIVE_INFINITY) < a.end;
+    };
     for (const a of findMarkdownAttributes(text)) {
       if (covered(a)) continue;
       const f = attributeFinding(a, idFactory, lines);

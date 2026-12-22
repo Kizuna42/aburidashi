@@ -5,6 +5,7 @@ import { DOCX_LIMITS, DocxLimitError, DocxPackage } from '../src/docx/package';
 import { toReportV1 } from '../src/report';
 import { finalizeScan } from '../src/scan';
 import type { Finding, PartialScan } from '../src/types';
+import { cpuMs } from './cpu';
 
 const NS = [
   'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"',
@@ -966,14 +967,73 @@ describe('scanDocx: embedded files', () => {
     expect(rep.summary.complete).toBe(false);
   });
 
-  it('stays complete for a workbook that only a chart uses, a linked object and a picture', async () => {
+  it('lists what the comments part embeds', async () => {
+    const comments = `<w:comment w:id="1">${p(r('Note'))}<w:altChunk r:id="e0"/></w:comment>`;
+    const rep = await report({
+      body: p(r('Body')),
+      comments,
+      raw: {
+        'word/_rels/comments.xml.rels': rels(
+          ['aFChunk', 'chunk.html'],
+          ['package', 'embeddings/sheet.xlsx'],
+          ['hyperlink', 'https://example.com/', 'External'],
+        ),
+        'word/chunk.html': `<p>${INJECTION}</p>`,
+      },
+    });
+    expect(embedded(rep)?.detail).toBe(
+      '2 embedded parts not scanned: word/chunk.html, word/embeddings/sheet.xlsx',
+    );
+    expect(rep.summary).toMatchObject({ complete: false, incompleteChecks: ['docx-embedded'] });
+  });
+
+  it('is partial when the relationships of the comments cannot be read', async () => {
+    const rep = await report({
+      body: p(r('Body')),
+      comments: `<w:comment w:id="1">${p(r('Note'))}</w:comment>`,
+      raw: { 'word/_rels/comments.xml.rels': 'not xml' },
+    });
+    expect(rep.summary.incompleteChecks).toEqual(['docx-comments']);
+  });
+
+  it('lists objects that are linked instead of embedded', async () => {
+    const spec: Spec = {
+      body: p(r('Sales')),
+      raw: {
+        'word/_rels/document.xml.rels': rels(
+          ['oleObject', 'file:///C:/JaneDoe/book.xlsx', 'External'],
+          ['oleObject', 'embeddings/oleObject1.bin'],
+        ),
+      },
+    };
+    const rep = await report(spec);
+    expect(embedded(rep)?.detail).toBe(
+      '2 embedded parts not scanned: file:///C:/JaneDoe/book.xlsx (linked), word/embeddings/oleObject1.bin',
+    );
+    expect(rep.summary.complete).toBe(false);
+    expect(JSON.stringify(await report(spec, true))).not.toContain('JaneDoe');
+  });
+
+  it('never reads an external target as a part of the package', async () => {
+    const res = await scan({
+      body: p(r('Body')),
+      raw: {
+        'word/_rels/document.xml.rels': rels(['header', 'word/other.xml', 'External']),
+        'word/other.xml': `<w:hdr ${NS}>${p(r('Not a header'))}</w:hdr>`,
+      },
+    });
+    expect(viewText(res)).toBe('Body');
+  });
+
+  it('stays complete for a workbook that only a chart uses, a link and pictures', async () => {
     const rep = await report({
       body: p(r('Sales chart')),
       raw: {
         'word/_rels/document.xml.rels': rels(
           ['chart', 'charts/chart1.xml'],
           ['image', 'media/image1.png'],
-          ['oleObject', 'file:///C:/book.xlsx', 'External'],
+          ['image', 'https://example.com/logo.png', 'External'],
+          ['hyperlink', 'https://example.com/book.xlsx', 'External'],
         ),
         'word/charts/chart1.xml': '<c:chartSpace xmlns:c="urn:c"/>',
         'word/charts/_rels/chart1.xml.rels': rels(['package', '../embeddings/book.xlsx']),
@@ -1041,5 +1101,73 @@ describe('scanDocx: embedded files', () => {
     expect(named(rep)).toEqual([]);
     expect(embedded(rep)?.detail).toMatch(/^1 embedded parts not scanned: █+$/);
     expect(rep.summary.incompleteChecks).toEqual(['docx-runs', 'docx-embedded']);
+  });
+});
+
+describe('scanDocx: hostile input', () => {
+  const alternate = (...branches: string[]): string =>
+    p(`<w:r><mc:AlternateContent>${branches.join('')}</mc:AlternateContent></w:r>`);
+  const choice = (text: string): string => `<mc:Choice><w:t>${text}</w:t></mc:Choice>`;
+  const fallback = (text: string): string => `<mc:Fallback><w:t>${text}</w:t></mc:Fallback>`;
+
+  /** CPU time of the scan alone; building the package does not count. */
+  const timed = async (spec: Spec, findings: number): Promise<number> => {
+    const bytes = await docx(spec);
+    return cpuMs(async () => expect((await scanDocx(bytes)).findings).toHaveLength(findings));
+  };
+
+  it('reads 6,000 hidden runs between long paragraphs', { timeout: 60_000 }, async () => {
+    const pair = p(r('hidden words in here', VANISH)) + p(r('visible text '.repeat(20)));
+    expect(await timed({ body: pair.repeat(6000) }, 6000)).toBeLessThan(4000);
+  });
+
+  it('reads 20,000 metadata values', { timeout: 60_000 }, async () => {
+    const raw = { 'customXml/item1.xml': `<r>${`<a>${INJECTION}</a>`.repeat(20_000)}</r>` };
+    expect(await timed({ body: p(r('Body')), raw }, 20_000)).toBeLessThan(8000);
+  });
+
+  it('compares white text with 12,000 shapes behind it', { timeout: 60_000 }, async () => {
+    const shape =
+      '<w:r><w:drawing><wp:anchor behindDoc="1"><wps:wsp><wps:spPr><a:solidFill><a:srgbClr val="FEFEFE"/></a:solidFill></wps:spPr></wps:wsp></wp:anchor></w:drawing></w:r>';
+    const body = p(shape).repeat(12_000) + p(r('white', WHITE)).repeat(12_000);
+    expect(await timed({ body }, 12_000)).toBeLessThan(8000);
+  });
+
+  it('reads text below 800 nested alternatives', { timeout: 60_000 }, async () => {
+    const open = '<mc:AlternateContent><mc:Choice>'.repeat(800);
+    const close = '</mc:Choice></mc:AlternateContent>'.repeat(800);
+    const body = open + p(r('word '.repeat(320_000))) + close;
+    expect(await timed({ body }, 0)).toBeLessThan(3000);
+  });
+
+  it('still reports what only a later or a deeper alternative says', async () => {
+    const many = Array.from({ length: 12 }, (_, i) => fallback(`secret ${i}`));
+    const res = await scan({ body: alternate(choice('shown'), fallback('shown'), ...many) });
+    expect(res.findings.map((f) => f.text)).toEqual(many.map((_, i) => `secret ${i}`));
+    const inner = `<mc:AlternateContent>${choice('shown')}${fallback('secret')}</mc:AlternateContent>`;
+    const open = '<mc:AlternateContent><mc:Choice>'.repeat(12);
+    const deep = await scan({
+      body: `${open}${inner}${'</mc:Choice></mc:AlternateContent>'.repeat(12)}`,
+    });
+    expect(deep.findings.map((f) => f.text)).toEqual(['secret']);
+  });
+
+  it('treats more colours behind the text than it compares as unknown', async () => {
+    const shape = (i: number): string =>
+      p(
+        `<w:r><w:drawing><wp:anchor behindDoc="1"><wps:wsp><wps:spPr><a:solidFill><a:srgbClr val="FF${(255 - i).toString(16).padStart(2, '0')}FF"/></a:solidFill></wps:spPr></wps:wsp></wp:anchor></w:drawing></w:r>`,
+      );
+    const body = (n: number): string =>
+      Array.from({ length: n }, (_, i) => shape(i % 20)).join('') + p(r('white words', WHITE));
+    expect((await scan({ body: body(80) })).findings[0]?.hiddenness).toBe('certain');
+    const all =
+      Array.from({ length: 80 }, (_, i) => shape(i)).join('') + p(r('white words', WHITE));
+    expect((await scan({ body: all })).findings[0]?.hiddenness).toBe('possible');
+  });
+
+  it('reads the alt text of a picture in a text box once', async () => {
+    const picture = `<w:r><w:drawing><wp:inline><wp:docPr descr="${INJECTION}"/></wp:inline></w:drawing></w:r>`;
+    const box = `<w:r><w:drawing><wp:inline><wps:wsp><wps:txbx><w:txbxContent>${p(picture)}</w:txbxContent></wps:txbx></wps:wsp></wp:inline></w:drawing></w:r>`;
+    expect((await scan({ body: p(box) })).findings.map((f) => f.text)).toEqual([INJECTION]);
   });
 });

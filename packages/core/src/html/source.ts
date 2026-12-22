@@ -1,3 +1,4 @@
+import { replaceTags } from '../markup';
 import { LineIndex } from '../unicode/lines';
 
 /** One non-rendered construct found in HTML source. Offsets are UTF-16 indices into the source. */
@@ -57,14 +58,27 @@ export function decodeEntities(s: string): string {
   });
 }
 
+/** Drops script and style elements with their content; an unclosed one runs to the end. */
+function dropScripts(s: string): string {
+  const open = /<(script|style)\b/gi;
+  const lastGt = s.lastIndexOf('>');
+  let out = '';
+  let at = 0;
+  for (let m = open.exec(s); m && m.index < lastGt; m = open.exec(s)) {
+    out += `${s.slice(at, m.index)} `;
+    const close = new RegExp(`</${m[1]}\\s*>`, 'gi');
+    close.lastIndex = s.indexOf('>', open.lastIndex) + 1;
+    if (!close.exec(s)) return out;
+    at = close.lastIndex;
+    open.lastIndex = at;
+  }
+  return out + s.slice(at);
+}
+
 /** Text content of an HTML fragment: comments, scripts and styles dropped, tags removed. */
 export function fragmentText(fragment: string): string {
-  return decodeEntities(
-    fragment
-      .replace(/<!--[\s\S]*?(?:--!?>|$)/g, ' ')
-      .replace(/<(script|style)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, ' ')
-      .replace(/<\/?[a-zA-Z][^>]*>/g, ' '),
-  )
+  const markup = dropScripts(fragment.replace(/<!--[\s\S]*?(?:--!?>|$)/g, ' '));
+  return decodeEntities(replaceTags(markup, /<\/?[a-zA-Z][^>]*>/g, ' '))
     .replace(/\s+/gu, ' ')
     .trim();
 }
@@ -156,6 +170,8 @@ function tokenize(html: string, foreign: boolean): SourceRegion[] {
   const templates: number[] = [];
   /** Open <svg> and <math> elements; stays 0 unless `foreign`. */
   let foreignDepth = 0;
+  /** End of the last <noscript> content: one that starts before it is part of that text already. */
+  let noscriptEnd = 0;
   const n = html.length;
   let i = 0;
   while (i < n) {
@@ -232,7 +248,9 @@ function tokenize(html: string, foreign: boolean): SourceRegion[] {
     } else if (templates.length > 0) {
       // Inside a template everything is reported once, as the template's text.
     } else if (name === 'noscript') {
-      pushContent(regions, html, 'noscript', end, closingTag(html, name, end).start);
+      if (end <= noscriptEnd) continue;
+      noscriptEnd = closingTag(html, name, end).start;
+      pushContent(regions, html, 'noscript', end, noscriptEnd);
     } else if (name === 'meta') {
       const attrs = attributes(html.slice(lt + m[0].length, end - 1));
       const field = (

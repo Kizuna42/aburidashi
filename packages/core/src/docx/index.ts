@@ -38,6 +38,7 @@ import { StyleSheet } from './styles';
 import { parseTheme } from './theme';
 import {
   behindTextFills,
+  distinctFills,
   type HiddenTechnique,
   newContext,
   type Para,
@@ -58,6 +59,12 @@ const EMBEDDED_TYPES = new Set(['afchunk', 'package', 'oleobject']);
 const MAX_EMBEDDED_LISTED = 5;
 const MAX_EMBEDDED_NAME = 80;
 
+/** A file that a scanned part embeds, or links to outside the package. */
+interface EmbeddedFile {
+  name: string;
+  linked: boolean;
+}
+
 interface Block {
   part: string;
   start: number;
@@ -75,7 +82,7 @@ interface Span {
   hiddenness: Hiddenness;
   evidence: Evidence[];
   start: number;
-  end: number;
+  text: string;
 }
 
 function nonSpaceLength(text: string): number {
@@ -104,13 +111,14 @@ class Collector {
     this.text += `${this.text ? '\n\n' : ''}— ${label} —\n`;
   }
 
+  /** text is what this.text holds at the location: slicing the growing string would copy it for every finding. */
   finding(
     technique: Technique,
     hiddenness: Hiddenness,
     location: Location & { offset: number; length: number },
+    text: string,
     evidence: Evidence[],
   ): Finding {
-    const text = this.text.slice(location.offset, location.offset + location.length);
     const phraseHits = matchPhrases(text);
     const rating = rate({
       technique,
@@ -144,12 +152,15 @@ class Collector {
     paras.forEach((para, i) => {
       if (i > 0) this.text += '\n';
       let open: Span | undefined;
+      /** White space since the open span ended; part of it only if the span goes on. */
+      let gap = '';
       const close = (): void => {
         if (open) {
           this.finding(
             open.technique,
             open.hiddenness,
-            { part, offset: open.start, length: open.end - open.start },
+            { part, offset: open.start, length: open.text.length },
+            open.text,
             open.evidence,
           );
         }
@@ -162,16 +173,18 @@ class Collector {
         const h = r.hidden;
         if (h && !blank) {
           if (open?.technique === h.technique) {
-            open.end = this.text.length;
+            open.text += gap + r.text;
             if (HIDDENNESS_RANK[h.hiddenness] < HIDDENNESS_RANK[open.hiddenness]) {
               open.hiddenness = h.hiddenness;
             }
             open.evidence = mergeEvidence(open.evidence, h.evidence);
           } else {
             close();
-            open = { ...h, evidence: [...h.evidence], start: s, end: this.text.length };
+            open = { ...h, evidence: [...h.evidence], start: s, text: r.text };
           }
-        } else if (!blank) close();
+          gap = '';
+        } else if (blank) gap += r.text;
+        else close();
       }
       close();
     });
@@ -211,14 +224,20 @@ class Collector {
         prev.text += seg.text;
       } else segs.push(seg);
     };
+    // Blocks follow each other in the text and every interval lies in one of them.
+    const intervals = [...this.intervals].sort((x, y) => x.start - y.start);
+    let next = 0;
     this.blocks.forEach((b, i) => {
       if (i > 0) push({ text: '\n\n', hidden: false, findingIds: [], part: b.part });
       const events: Array<{ at: number; open: boolean; id: string }> = [];
-      for (const iv of this.intervals) {
-        const s = Math.max(iv.start, b.start);
-        const e = Math.min(iv.end, b.end);
-        if (e <= s) continue;
-        events.push({ at: s, open: true, id: iv.id }, { at: e, open: false, id: iv.id });
+      for (; next < intervals.length; next++) {
+        const iv = intervals[next] as Interval;
+        if (iv.start >= b.end) break;
+        if (iv.end <= iv.start) continue;
+        events.push(
+          { at: iv.start, open: true, id: iv.id },
+          { at: iv.end, open: false, id: iv.id },
+        );
       }
       events.sort((x, y) => x.at - y.at || Number(x.open) - Number(y.open));
       const active: string[] = [];
@@ -283,7 +302,9 @@ function noRels(e: unknown): Relationship[] {
 
 async function locateParts(pkg: DocxPackage): Promise<PartMap> {
   const rootRels = await pkg.rels('').catch(noRels);
-  const declared = rootRels.find((r) => r.type === 'officeDocument' && pkg.has(r.target));
+  const isPart = (r: Relationship, type: string): boolean =>
+    r.type === type && !r.external && pkg.has(r.target);
+  const declared = rootRels.find((r) => isPart(r, 'officeDocument'));
   const main = declared?.target ?? 'word/document.xml';
   if (!pkg.has(main)) {
     throw new Error('Not a Word document: word/document.xml is missing from the package.');
@@ -291,7 +312,7 @@ async function locateParts(pkg: DocxPackage): Promise<PartMap> {
   const dir = main.slice(0, main.lastIndexOf('/') + 1);
   const rels = await pkg.rels(main).catch(noRels);
   const all = (type: string, pattern: RegExp): string[] => {
-    const fromRels = rels.filter((r) => r.type === type && pkg.has(r.target)).map((r) => r.target);
+    const fromRels = rels.filter((r) => isPart(r, type)).map((r) => r.target);
     const found =
       fromRels.length > 0 || rels.length > 0
         ? fromRels
@@ -299,8 +320,7 @@ async function locateParts(pkg: DocxPackage): Promise<PartMap> {
     return [...new Set(found)].sort(byNaturalName);
   };
   const one = (type: string, fallback: string, from = rels): string | undefined =>
-    from.find((r) => r.type === type && pkg.has(r.target))?.target ??
-    (pkg.has(fallback) ? fallback : undefined);
+    from.find((r) => isPart(r, type))?.target ?? (pkg.has(fallback) ? fallback : undefined);
   const esc = dir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').toLowerCase();
   return {
     main,
@@ -359,38 +379,44 @@ export async function scanDocx(
 }
 
 /**
- * Files embedded through the given parts. A reader sees them (Word merges an aFChunk into the page) or can open
- * them, and extractors may read them, but they are not scanned. A chart's own workbook hangs off the chart part
- * and only repeats the chart's data, so it is not among them.
+ * Files embedded through the given parts, and files outside the package that they link to in the same way. A reader
+ * sees them (Word merges an aFChunk into the page) or can open them, and extractors may read them, but they are
+ * not scanned. A chart's own workbook hangs off the chart part and only repeats the chart's data, so it is not
+ * among them.
  */
 async function embeddedParts(
   pkg: DocxPackage,
   sources: readonly string[],
   onUnreadable: (relsOf: string) => void,
-): Promise<string[]> {
-  const found = new Set<string>();
+): Promise<EmbeddedFile[]> {
+  const found = new Map<string, EmbeddedFile>();
   for (const source of sources) {
     try {
       for (const rel of await pkg.rels(source)) {
-        if (EMBEDDED_TYPES.has(rel.type.toLowerCase())) found.add(rel.target);
+        if (!EMBEDDED_TYPES.has(rel.type.toLowerCase())) continue;
+        const linked = rel.external === true;
+        found.set(`${linked} ${rel.target}`, { name: rel.target, linked });
       }
     } catch (e) {
       if (e instanceof DocxLimitError || e instanceof RangeError) throw e;
       onUnreadable(source);
     }
   }
-  return [...found].sort(byNaturalName);
+  return [...found.values()].sort((a, b) => byNaturalName(a.name, b.name));
 }
 
-/** 'N embedded parts not scanned: a, b and 3 more'. The names come from the file, so each is one safe line. */
-function embeddedDetail(names: readonly string[]): string {
-  const listed = names.slice(0, MAX_EMBEDDED_LISTED).map((name) => {
+/**
+ * 'N embedded parts not scanned: a, b (linked) and 3 more'. The names come from the file, so each is one safe line.
+ */
+function embeddedDetail(files: readonly EmbeddedFile[]): string {
+  const listed = files.slice(0, MAX_EMBEDDED_LISTED).map(({ name, linked }) => {
     const chars = Array.from(name);
     const cut = chars.length > MAX_EMBEDDED_NAME;
-    return visibleLine(cut ? `${chars.slice(0, MAX_EMBEDDED_NAME).join('')}…` : name);
+    const shown = visibleLine(cut ? `${chars.slice(0, MAX_EMBEDDED_NAME).join('')}…` : name);
+    return linked ? `${shown} (linked)` : shown;
   });
-  const rest = names.length - listed.length;
-  return `${names.length} embedded parts not scanned: ${listed.join(', ')}${rest > 0 ? ` and ${rest} more` : ''}`;
+  const rest = files.length - listed.length;
+  return `${files.length} embedded parts not scanned: ${listed.join(', ')}${rest > 0 ? ` and ${rest} more` : ''}`;
 }
 
 async function scanPackage(pkg: DocxPackage): Promise<PartialScan> {
@@ -437,8 +463,8 @@ async function scanPackage(pkg: DocxPackage): Promise<PartialScan> {
     sheet,
     theme,
     page: pageBackground(root, theme),
-    behindFills: [root, ...pageParts.map((p) => p.root)].flatMap((el) =>
-      behindTextFills(el, theme),
+    behindFills: distinctFills(
+      [root, ...pageParts.map((p) => p.root)].flatMap((el) => behindTextFills(el, theme)),
     ),
     minHalfPt: DEFAULT_SETTINGS.minFontPt * 2,
     minContrast: DEFAULT_SETTINGS.minContrast,
@@ -485,8 +511,11 @@ async function scanPackage(pkg: DocxPackage): Promise<PartialScan> {
     ...parts.footers,
     ...[parts.footnotes, parts.endnotes].filter((p) => p !== undefined),
   ];
-  const embedded = await embeddedParts(pkg, textParts, (part) => {
-    unreadable.push(`${part} (relationships)`);
+  let commentsRead = !parts.comments || !unreadable.includes(parts.comments);
+  const sources = parts.comments ? [...textParts, parts.comments] : textParts;
+  const embedded = await embeddedParts(pkg, sources, (part) => {
+    if (part === parts.comments) commentsRead = false;
+    else unreadable.push(`${part} (relationships)`);
   });
 
   const partCount = 1 + pageParts.length + (parts.footnotes ? 1 : 0) + (parts.endnotes ? 1 : 0);
@@ -509,7 +538,7 @@ async function scanPackage(pkg: DocxPackage): Promise<PartialScan> {
     },
     {
       check: 'docx-comments',
-      status: parts.comments && unreadable.includes(parts.comments) ? 'partial' : 'done',
+      status: commentsRead ? 'done' : 'partial',
       detail: `${commentCount} comments`,
     },
     {
@@ -563,19 +592,15 @@ async function scanComments(
   comments.forEach(({ el, paras }, i) => {
     if (i > 0) out.text += '\n';
     const s = out.text.length;
-    out.text += paras.map((p) => p.runs.map((r) => r.text).join('')).join('\n');
+    const text = paras.map((p) => p.runs.map((r) => r.text).join('')).join('\n');
+    out.text += text;
     const author = attr(el, 'w', 'author')?.trim();
-    out.finding(
-      'docx-comment',
-      'possible',
-      { part: path, offset: s, length: out.text.length - s },
-      [
-        {
-          method: 'xml',
-          metrics: { element: 'w:comment', value: author || `id ${attr(el, 'w', 'id') ?? '?'}` },
-        },
-      ],
-    );
+    out.finding('docx-comment', 'possible', { part: path, offset: s, length: text.length }, text, [
+      {
+        method: 'xml',
+        metrics: { element: 'w:comment', value: author || `id ${attr(el, 'w', 'id') ?? '?'}` },
+      },
+    ]);
   });
   out.blocks.push({ part: path, start, end: out.text.length });
   return comments.length;
@@ -605,9 +630,13 @@ async function scanMetadata(
     out.text += `${i > 0 ? '\n' : ''}${f.field}: `;
     const start = out.text.length;
     out.text += f.value;
-    out.finding('metadata', 'possible', { part: f.part, offset: start, length: f.value.length }, [
-      { method: 'source', metrics: { construct: 'docprops', field: f.field } },
-    ]);
+    out.finding(
+      'metadata',
+      'possible',
+      { part: f.part, offset: start, length: f.value.length },
+      f.value,
+      [{ method: 'source', metrics: { construct: 'docprops', field: f.field } }],
+    );
     out.blocks.push({ part: f.part, start, end: out.text.length });
   });
   return fields.length;

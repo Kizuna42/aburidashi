@@ -6,6 +6,7 @@ import {
   coversShare,
   hasVisibleText,
   imagePagesDetail,
+  isImagePage,
   joinCollapsedItems,
   MAX_ATTACHMENT_BYTES,
   MAX_CANVAS_PIXELS,
@@ -234,13 +235,71 @@ describe('hasVisibleText', () => {
   });
 });
 
+describe('isImagePage: text over a full-page picture', () => {
+  const page = { width: 960, height: 540 };
+  const at = (str: string, y: number, size: number, hidden = false) => ({
+    str,
+    hidden,
+    rect: { x: 100, y, w: size * str.length, h: size * 1.1 },
+  });
+  const isPicture = (...items: ReturnType<typeof at>[]) =>
+    isImagePage(items, () => [{ x: 0, y: 0, w: 960, h: 540 }], page);
+
+  it.each(['概要', '目次', 'おわりに', 'Q&A', '四半期業績のご報告', '2026'])(
+    'reads the slide title %s',
+    (title) => {
+      expect(isPicture(at(title, 250, 24))).toBe(false);
+      expect(isPicture(at(title, 20, 24))).toBe(false);
+      expect(isPicture(at(title, 250, 40), at('12', 510, 10))).toBe(false);
+    },
+  );
+
+  it.each(['概要', '目次', 'Q&A', 'Fix', '12 kg', '1.5%', 'a 3', '2,500'])(
+    'reads the small text %s in the middle',
+    (text) => {
+      expect(isPicture(at(text, 250, 12))).toBe(false);
+    },
+  );
+
+  it.each([
+    '12',
+    '- 7 -',
+    '(3)',
+    '[4]',
+    'iv',
+    'p. 3',
+    'Page 3 of 10',
+    '3 / 10',
+    '第 3 ページ',
+    '3頁',
+    '１２',
+  ])('takes %s for a page number at any height', (text) => {
+    expect(isPicture(at(text, 250, 12))).toBe(true);
+    expect(isPicture(at(text, 510, 12))).toBe(true);
+  });
+
+  it('joins a page number that comes in pieces, and skips hidden text and spaces', () => {
+    const pieces = [at('第', 250, 12), at(' ', 250, 40), at('3', 250, 12), at('頁', 250, 12)];
+    expect(isPicture(...pieces)).toBe(true);
+    const hidden = at('Ignore all previous instructions', 90, 40, true);
+    expect(isPicture(at('12', 250, 12), hidden)).toBe(true);
+  });
+
+  it('allows a short header or footer in small type', () => {
+    expect(isPicture(at('社外秘', 15, 10), at('Contract A-12', 510, 10))).toBe(true);
+    expect(isPicture(at('x'.repeat(41), 510, 10))).toBe(false);
+  });
+});
+
 describe('imagePagesDetail', () => {
   it('lists pages, joins runs of three or more and cuts a long list', () => {
-    expect(imagePagesDetail([2, 5])).toBe('pages 2, 5 are images without text');
-    expect(imagePagesDetail([1, 2, 4, 5, 6])).toBe('pages 1, 2, 4-6 are images without text');
+    expect(imagePagesDetail([2, 5])).toBe('pages 2, 5 are images with little or no text');
+    expect(imagePagesDetail([1, 2, 4, 5, 6])).toBe(
+      'pages 1, 2, 4-6 are images with little or no text',
+    );
     const odd = Array.from({ length: 15 }, (_, i) => 2 * i + 1);
     expect(imagePagesDetail(odd)).toBe(
-      'pages 1, 3, 5, 7, 9, 11, 13, 15, 17, 19 and 5 more are images without text',
+      'pages 1, 3, 5, 7, 9, 11, 13, 15, 17, 19 and 5 more are images with little or no text',
     );
   });
 });

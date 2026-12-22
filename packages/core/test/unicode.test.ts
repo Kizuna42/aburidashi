@@ -11,6 +11,7 @@ import {
   stripInvisible,
   type UnicodeScanContext,
 } from '../src/unicode';
+import { cpuMs } from './cpu';
 
 const cp = (...points: number[]): string => String.fromCodePoint(...points);
 const ZWSP = cp(0x200b);
@@ -372,5 +373,22 @@ describe('scanUnicode: hostile input', () => {
     const run = Array.from({ length: 100_000 }, () => group).join(cp(0x2060));
     const [f] = scan(`x${run}y`);
     expect(f?.decoded).toBe('A'.repeat(100_000));
+  });
+
+  it('closes 100,000 embeddings without an isolate in near-linear time', {
+    timeout: 60_000,
+  }, async () => {
+    const text = `${cp(0x202b).repeat(100_000)}ab${cp(0x2069).repeat(100_000)}`;
+    const ms = await cpuMs(() => expect(scan(text)).toHaveLength(1));
+    expect(ms).toBeLessThan(3000);
+  });
+
+  it('closes everything opened inside an isolate with it', () => {
+    const inner = `${cp(0x2067)}${cp(0x202b)}${cp(0x202b)}ab${cp(0x2069)}`;
+    const found = scan(`${inner}cd${inner}`);
+    expect(found.map((f) => [f.location.offset, f.location.length])).toEqual([
+      [0, inner.length],
+      [inner.length + 2, inner.length],
+    ]);
   });
 });

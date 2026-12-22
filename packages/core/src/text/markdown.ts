@@ -1,3 +1,4 @@
+import { replaceTags } from '../markup';
 import { type HidingReason, hidingReasons, matchOpenTag, VOID_ELEMENTS } from './inline-html';
 
 /** A Markdown construct whose text a reader of the rendered document never sees. */
@@ -50,6 +51,8 @@ const HTML_BLOCK_7 =
   /^(?:<[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z_:][\w.:-]*(?:\s*=\s*(?:[^\s"'=<>`]+|'[^']*'|"[^"]*"))?)*\s*\/?>|<\/[A-Za-z][A-Za-z0-9-]*\s*>)[ \t]*$/;
 const ANY_TAG = /<(\/?)([A-Za-z][A-Za-z0-9-]*)(?=[\s/>])[^>]*>/g;
 const BACKTICK_RUN = /`+/g;
+/** Starts of HTML block types 3 to 5: a processing instruction, a declaration and a CDATA section. */
+const HTML_BLOCK_3_TO_5 = /^<(?:\?|![A-Za-z]|!\[CDATA\[)/;
 const ASCII_PUNCT = /[!-/:-@[-`{-~]/;
 /** Destinations that link nowhere: a definition using one exists only to carry a comment. */
 const COMMENT_IDIOM_DEST = new Set(['#', '<>', '<#>']);
@@ -83,9 +86,14 @@ class Source {
   private readonly longestCloserFrom: Record<string, number[]>;
   private commentFrom = Number.POSITIVE_INFINITY;
   private commentAt = -1;
+  /** Per closing character: where the last search for the end of a title began and gave up. */
+  private readonly unclosedTitles = new Map<string, { from: number; limit: number }>();
+  /** The text up to its last '>': a tag pattern run on it always finds the '>' it looks for. */
+  readonly tagged: string;
 
   constructor(text: string) {
     this.text = text;
+    this.tagged = text.slice(0, text.lastIndexOf('>') + 1);
     for (let start = 0; start < text.length; ) {
       let end = start;
       while (end < text.length && text[end] !== '\n' && text[end] !== '\r') end++;
@@ -126,6 +134,21 @@ class Source {
       this.commentAt = this.text.indexOf('-->', from);
     }
     return this.commentAt;
+  }
+
+  /**
+   * Index of the unescaped character that closes a title starting at from, or -1 when its paragraph has none.
+   * A search that failed also answers every later one in the same paragraph.
+   */
+  titleClose(from: number, close: string): number {
+    const limit = this.blankAfter(from, this.text.length);
+    const failed = this.unclosedTitles.get(close);
+    if (failed && failed.from <= from && failed.limit === limit) return -1;
+    let i = from;
+    while (i < limit && this.text[i] !== close) i += this.text[i] === '\\' ? 2 : 1;
+    if (i < limit) return i;
+    this.unclosedTitles.set(close, { from, limit });
+    return -1;
   }
 
   /** Whether some line after k could close a fence of this marker. */
@@ -351,6 +374,8 @@ interface BlockScan {
   constructs: MdConstruct[];
   /** Info strings of the opening fences. */
   info: MdAttribute[];
+  /** Ascending positions where a new run of inline content starts (a paragraph, a heading …); code spans end there. */
+  inlineStarts: number[];
 }
 
 function scanBlocks(src: Source): BlockScan {
@@ -358,6 +383,7 @@ function scanBlocks(src: Source): BlockScan {
   const constructs: MdConstruct[] = [];
   const info: MdAttribute[] = [];
   const blocks: Block[] = [];
+  const inlineStarts: number[] = [];
   const push = (start: number, end: number, kind: BlockKind): void => {
     if (end <= start) return;
     const last = blocks.at(-1);
@@ -367,6 +393,7 @@ function scanBlocks(src: Source): BlockScan {
 
   const containers = new Containers(src);
   let paragraphOpen = false;
+  let indentedCode = false;
   let htmlBlock: { closer: RegExp | null } | null = null;
   for (let k = 0; k < lines.length; k++) {
     const line = lines[k] as Line;
@@ -377,6 +404,10 @@ function scanBlocks(src: Source): BlockScan {
       htmlBlock = null;
       paragraphOpen = false;
     }
+    const afterCode = indentedCode && !moved;
+    indentedCode = indented && !blank && !paragraphOpen && !htmlBlock;
+    // Only the next line of a paragraph or of indented code goes on with the inline content before it.
+    if (!(paragraphOpen || (afterCode && indentedCode))) inlineStarts.push(line.start);
 
     if (htmlBlock) {
       if (htmlBlock.closer === null && blank) {
@@ -399,7 +430,8 @@ function scanBlocks(src: Source): BlockScan {
     const fence = FENCE_OPEN.exec(body);
     const marker = fence?.[1] ?? '';
     const rest = fence?.[2] ?? '';
-    if (fence && !(marker.startsWith('`') && rest.includes('`'))) {
+    const opensFence = fence !== null && !(marker.startsWith('`') && rest.includes('`'));
+    if (opensFence) {
       const value = rest.trim();
       if (value && !LANGUAGE_NAME.test(value)) {
         const start = offset + marker.length + rest.indexOf(value);
@@ -443,6 +475,7 @@ function scanBlocks(src: Source): BlockScan {
     const html1 = HTML_BLOCK_1.exec(body);
     if (html1 || HTML_BLOCK_6.test(body) || (!paragraphOpen && HTML_BLOCK_7.test(body))) {
       const closer = html1 ? new RegExp(`</${html1[1] ?? ''}\\s*>`, 'i') : null;
+      if (paragraphOpen) inlineStarts.push(line.start);
       push(line.start, line.next, 'raw');
       if (!closer?.test(body.slice((html1?.[0] ?? '').length))) htmlBlock = { closer };
       paragraphOpen = false;
@@ -451,9 +484,12 @@ function scanBlocks(src: Source): BlockScan {
 
     push(line.start, line.next, 'md');
     const underline: boolean = paragraphOpen && !lazy && SETEXT_UNDERLINE.test(body);
-    paragraphOpen = !blank && !underline && !ATX_HEADING.test(body) && !THEMATIC_BREAK.test(body);
+    const single: boolean = ATX_HEADING.test(body) || (THEMATIC_BREAK.test(body) && !underline);
+    if (paragraphOpen && (single || opensFence || HTML_BLOCK_3_TO_5.test(body)))
+      inlineStarts.push(line.start);
+    paragraphOpen = !blank && !underline && !single;
   }
-  return { blocks, constructs, info };
+  return { blocks, constructs, info, inlineStarts };
 }
 
 /**
@@ -464,13 +500,14 @@ function scanBlocks(src: Source): BlockScan {
  */
 export function findMarkdownConstructs(text: string): MdConstruct[] {
   const src = new Source(text);
-  const { blocks, constructs: out } = scanBlocks(src);
+  const { blocks, constructs: out, inlineStarts } = scanBlocks(src);
 
   let regionStart = 0;
   for (let b = 0; b <= blocks.length; b++) {
     const block = blocks[b];
     if (block && (block.kind === 'md' || block.kind === 'raw')) continue;
-    if (b > regionStart) new InlineScanner(src, blocks.slice(regionStart, b), out).run();
+    if (b > regionStart)
+      new InlineScanner(src, blocks.slice(regionStart, b), inlineStarts, out).run();
     regionStart = b + 1;
   }
   return out.filter((c) => c.payload.trim() !== '').sort((a, b) => a.start - b.start);
@@ -505,12 +542,9 @@ function referenceDefinition(
   const opener = /^[ \t]+(["'(])/.exec(rest);
   let lastLine = k;
   if (opener) {
-    const closeCh = opener[1] === '(' ? ')' : opener[1];
     const titleStart = pos + opener[0].length;
-    const limit = src.blankAfter(titleStart, text.length);
-    let i = titleStart;
-    while (i < limit && text[i] !== closeCh) i += text[i] === '\\' ? 2 : 1;
-    if (i >= limit) return null;
+    const i = src.titleClose(titleStart, opener[1] === '(' ? ')' : (opener[1] ?? ''));
+    if (i < 0) return null;
     title = text.slice(titleStart, i);
     pos = i + 1;
     while (lastLine + 1 < lines.length && (lines[lastLine + 1] as Line).start <= i) lastLine++;
@@ -535,6 +569,7 @@ class InlineScanner {
   private readonly src: Source;
   private readonly text: string;
   private readonly region: readonly Block[];
+  private readonly inlineStarts: readonly number[];
   private readonly out: MdConstruct[];
   private readonly limit: number;
   /** Backtick runs by length (closer candidates for code spans), built on first use. */
@@ -542,10 +577,16 @@ class InlineScanner {
   /** Opening tag position → its matching close, built on first hidden element. */
   private closes: Map<number, { innerEnd: number; end: number }> | null = null;
 
-  constructor(src: Source, region: readonly Block[], out: MdConstruct[]) {
+  constructor(
+    src: Source,
+    region: readonly Block[],
+    inlineStarts: readonly number[],
+    out: MdConstruct[],
+  ) {
     this.src = src;
     this.text = src.text;
     this.region = region;
+    this.inlineStarts = inlineStarts;
     this.out = out;
     this.limit = region.at(-1)?.end ?? 0;
   }
@@ -576,13 +617,14 @@ class InlineScanner {
     return end;
   }
 
-  /** Skips a code span starting at i, or just its backtick run when nothing closes it. */
+  /** Skips a code span starting at i, or just its backtick run when nothing in the same block closes it. */
   private skipCodeSpan(i: number): number {
     let j = i;
     while (this.text[j] === '`') j++;
     const runs = this.backtickRuns().get(j - i) ?? [];
     const close = runs[lowerBound(runs, j)];
-    return close !== undefined && close < this.src.blankAfter(j, this.limit) ? close + (j - i) : j;
+    const blockEnd = this.inlineStarts[lowerBound(this.inlineStarts, j)] ?? this.limit;
+    return close !== undefined && close < Math.min(blockEnd, this.limit) ? close + (j - i) : j;
   }
 
   private backtickRuns(): Map<number, number[]> {
@@ -610,7 +652,7 @@ class InlineScanner {
       innerEnd: paragraphEnd,
       end: paragraphEnd,
     };
-    const payload = this.text.slice(tag.end, innerEnd).replace(/<[^>]*>/g, ' ');
+    const payload = replaceTags(this.text.slice(tag.end, innerEnd), /<[^>]*>/g, ' ');
     this.out.push({ kind: 'hidden-html', start: i, end, payload, reasons });
     return end;
   }
@@ -621,7 +663,7 @@ class InlineScanner {
     const closes = new Map<number, { innerEnd: number; end: number }>();
     const open = new Map<string, number[]>();
     ANY_TAG.lastIndex = this.region[0]?.start ?? this.limit;
-    for (let m = ANY_TAG.exec(this.text); m && m.index < this.limit; ) {
+    for (let m = ANY_TAG.exec(this.src.tagged); m && m.index < this.limit; ) {
       const name = (m[2] ?? '').toLowerCase();
       const stack = open.get(name) ?? [];
       open.set(name, stack);
@@ -635,7 +677,7 @@ class InlineScanner {
       } else if (!m[0].endsWith('/>') && !VOID_ELEMENTS.has(name)) {
         stack.push(m.index);
       }
-      m = ANY_TAG.exec(this.text);
+      m = ANY_TAG.exec(this.src.tagged);
     }
     this.closes = closes;
     return closes;
@@ -654,11 +696,11 @@ export interface MdAttribute {
 
 const IMAGE_ALT = /!\[((?:[^\]\\\n]|\\.){1,2000})\]\(/g;
 const LINK_TITLE =
-  /\]\(\s*(?:<[^>\n]*>|[^\s()]+)\s+(?:"([^"\n]{1,2000})"|'([^'\n]{1,2000})'|\(([^()\n]{1,2000})\))\s*\)/g;
+  /\]\(\s*(?:<(?:[^<>\\\n]|\\.)*>|[^\s()]+)\s+(?:"([^"\n]{1,2000})"|'([^'\n]{1,2000})'|\(([^()\n]{1,2000})\))\s*\)/g;
 const REF_TITLE =
   /^ {0,3}\[(?:[^\]\n]{1,999})\]:[ \t]*\S+[ \t]+(?:"([^"\n]{1,2000})"|'([^'\n]{1,2000})'|\(([^()\n]{1,2000})\))[ \t]*$/gm;
 const FRONT_MATTER = /^(?:\u{FEFF})?---[ \t]*\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/u;
-const HTML_TAG = /<[A-Za-z][A-Za-z0-9-]*(?:\s+[^<>]*?)?\/?>/g;
+const HTML_TAG = /<[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*|\/)?>/g;
 const TEXT_ATTRIBUTE =
   /\s(alt|title|aria-label|aria-description|placeholder|summary|content|label|data-[\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
 

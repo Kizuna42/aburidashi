@@ -134,7 +134,7 @@ export function parseStyle(style: string): Map<string, string> {
 
 /** CSS length in px (16px root/em), or null when it is not a plain length. Unitless 0 is 0. */
 export function toPx(value: string): number | null {
-  const m = /^([+-]?(?:\d+\.?\d*|\.\d+))(px|pt|em|rem|%|vw|vh)?$/.exec(value.trim());
+  const m = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+))(px|pt|em|rem|%|vw|vh)?$/.exec(value.trim());
   if (!m) return null;
   const n = Number.parseFloat(m[1] ?? '');
   switch (m[2]) {

@@ -211,19 +211,19 @@ describe('coverage details for gaps a scan cannot close', () => {
       '全 120 ページ中 1〜100 ページ。ファイルに埋め込まれていないフォントを使う文字列 12 件は、描画の差分で確かめられません',
     ],
     [
-      'pages 2 are images without text',
-      'page 2 is an image without text',
-      '2 ページは文字のない画像で、中の文字は読めません',
+      'pages 2 are images with little or no text',
+      'page 2 is an image with little or no text',
+      '2 ページは、文字がないかわずかしかない画像です。画像の中の文字は読めません',
     ],
     [
-      'pages 2, 5-9 are images without text',
-      'pages 2, 5–9 are images without text',
-      '2、5〜9 ページは文字のない画像で、中の文字は読めません',
+      'pages 2, 5-9 are images with little or no text',
+      'pages 2, 5–9 are images with little or no text',
+      '2、5〜9 ページは、文字がないかわずかしかない画像です。画像の中の文字は読めません',
     ],
     [
-      'pages 1, 3 and 5 more are images without text',
-      'pages 1, 3 and 5 more are images without text',
-      '1、3 ページ（ほか 5 ページ）は文字のない画像で、中の文字は読めません',
+      'pages 1, 3 and 5 more are images with little or no text',
+      'pages 1, 3 and 5 more are images with little or no text',
+      '1、3 ページ（ほか 5 ページ）は、文字がないかわずかしかない画像です。画像の中の文字は読めません',
     ],
     [
       '1 embedded parts not scanned: word/a-b.docx',

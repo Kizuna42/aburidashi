@@ -4,8 +4,10 @@ import { attr, childrenNamed, type Document, decodeXml, parseXml } from './xml';
 export interface Relationship {
   /** Last segment of the relationship type URI, e.g. 'header', 'core-properties'. */
   type: string;
-  /** Package path of the target part (no leading slash). */
+  /** Package path of the target part (no leading slash); for an external target, the URI as written. */
   target: string;
+  /** The target is a file outside the package (TargetMode="External"). */
+  external?: boolean;
 }
 
 /**
@@ -174,7 +176,7 @@ export class DocxPackage {
     return out;
   }
 
-  /** Relationships of a part ('' = the package itself). Missing .rels → []. */
+  /** Relationships of a part ('' = the package itself), external ones included. Missing .rels → []. */
   async rels(source: string): Promise<Relationship[]> {
     const relsPath = source
       ? `${dirOf(source)}_rels/${source.slice(dirOf(source).length)}.rels`
@@ -184,10 +186,13 @@ export class DocxPackage {
     if (!root) return [];
     const out: Relationship[] = [];
     for (const rel of childrenNamed(root, 'rel', 'Relationship')) {
-      if (attr(rel, null, 'TargetMode')?.toLowerCase() === 'external') continue;
       const type = attr(rel, null, 'Type')?.split('/').pop();
       const target = attr(rel, null, 'Target');
       if (!type || !target) continue;
+      if (attr(rel, null, 'TargetMode')?.toLowerCase() === 'external') {
+        out.push({ type, target, external: true });
+        continue;
+      }
       const path = target.startsWith('/')
         ? normalizePath(target)
         : normalizePath(dirOf(source) + target);

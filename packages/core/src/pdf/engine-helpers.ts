@@ -3,6 +3,7 @@
  * text an annotation carries.
  */
 import type { Rect } from '../types';
+import { GRID } from './tiling';
 
 /** Canvas area cap: keeps two RGBA buffers of a poster-sized page within mobile memory/canvas limits. */
 export const MAX_CANVAS_PIXELS = 12_000_000;
@@ -233,8 +234,17 @@ export function joinCollapsedItems<T>(items: readonly T[]): T[] {
 export const IMAGE_PAGE_SHARE = 0.25;
 /** Page lists longer than this many entries are cut. */
 const MAX_LISTED_PAGES = 10;
-/** Cells per side of the grid that measures image coverage. */
-const GRID = 64;
+/** Share of a page that images must cover for a page with only a few visible characters to count as a scan. */
+const SCAN_PAGE_SHARE = 0.8;
+/** Visible characters a scan may have around its picture: a page number, a header, the name of the scanner app. */
+const SCAN_MAX_CHARS = 40;
+/** Height of the top and of the bottom margin, as a share of the page. Between them only a page number is allowed. */
+const SCAN_MARGIN = 1 / 8;
+/** Height of the largest line of such text, as a share of the page's shorter side. The title of a slide is larger. */
+const SCAN_MAX_LINE = 1 / 25;
+/** A page number without its spaces: 12, -7-, iv, p.3, Page3of10, 3/10, 第3ページ, 3頁. */
+const PAGE_NUMBER =
+  /^[\p{Pd}()[\]|・.]*(?:page|pp?\.?|第)?(?:\p{Nd}{1,4}|[ivxlc]{1,7})(?:(?:\/|of|\p{Pd})(?:\p{Nd}{1,4}|[ivxlc]{1,7}))?(?:ページ|頁)?[\p{Pd}()[\]|・.]*$/iu;
 
 /**
  * Whether the rects together cover at least `share` of a page. Overlaps count once: scanners cut a page into
@@ -270,13 +280,42 @@ export function coversShare(
 
 /** Any character a person could read: not white space, a control or an invisible one. */
 const READABLE = /[^\p{White_Space}\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/u;
+const ALL_READABLE = new RegExp(READABLE, 'gu');
 
 /** Whether some text of the page is visible to a reader. */
 export function hasVisibleText(items: readonly { str: string; hidden: boolean }[]): boolean {
   return items.some((item) => !item.hidden && READABLE.test(item.str));
 }
 
-/** Coverage detail of image-only pages: 'pages 2, 5, 7-90 are images without text' (ascending page numbers). */
+/**
+ * Whether what a reader sees on a page is mostly in pictures, which are not read: pictures cover a quarter of a page
+ * without visible text, or (almost) all of a page with only a page number or a short header or footer in small type.
+ * A title over a background picture is text of the page, however short it is.
+ */
+export function isImagePage(
+  items: readonly { str: string; hidden: boolean; rect: Rect }[],
+  pictures: () => readonly Rect[],
+  page: { width: number; height: number },
+): boolean {
+  if (!hasVisibleText(items)) return coversShare(pictures(), page, IMAGE_PAGE_SHARE);
+  let chars = 0;
+  let body = '';
+  const maxLine = SCAN_MAX_LINE * Math.min(page.width, page.height);
+  for (const { str, hidden, rect } of items) {
+    if (hidden) continue;
+    const readable = str.match(ALL_READABLE);
+    if (!readable) continue;
+    if (rect.h > maxLine) return false;
+    const middle = (rect.y + rect.h / 2) / page.height;
+    chars += readable.length;
+    if (middle > SCAN_MARGIN && middle < 1 - SCAN_MARGIN) body += readable.join('');
+    if (chars > SCAN_MAX_CHARS) return false;
+  }
+  if (body && !PAGE_NUMBER.test(body)) return false;
+  return coversShare(pictures(), page, SCAN_PAGE_SHARE);
+}
+
+/** Coverage detail of image-only pages: 'pages 2, 5, 7-90 are images with little or no text' (ascending page numbers). */
 export function imagePagesDetail(pages: readonly number[]): string {
   const runs: [first: number, last: number][] = [];
   for (const p of pages) {
@@ -289,5 +328,5 @@ export function imagePagesDetail(pages: readonly number[]): string {
   const last = shown.at(-1)?.at(-1) ?? 0;
   const more = pages.filter((p) => p > last).length;
   const list = shown.map((e) => e.join('-')).join(', ');
-  return `pages ${list}${more > 0 ? ` and ${more} more` : ''} are images without text`;
+  return `pages ${list}${more > 0 ? ` and ${more} more` : ''} are images with little or no text`;
 }
