@@ -1,0 +1,5 @@
+# The manifest and the results hold SHA-256 values, so line endings must not change.
+*.json text eol=lf
+*.md text eol=lf
+cases/** -text -whitespace
+assets/** -text -whitespace

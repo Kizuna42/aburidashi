@@ -12,6 +12,11 @@
       "!docs/local",
       "!apps/web/public/samples",
       "!fixtures/out",
+      "!benchmark/cases",
+      "!benchmark/evidence",
+      "!benchmark/results",
+      "!benchmark/RESULTS.md",
+      "!benchmark/manifest.json",
       "!**/.wrangler",
       "!apps/web/public/pdfjs",
       "!**/out"

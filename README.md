@@ -85,7 +85,7 @@ jobs:
       - run: npx --yes aburidashi@0.1.0 --since HEAD^1 --format github
 ```
 
-The CI of this repository runs the same command on its own pull requests, with the package it has just built. It excludes two directories whose files hide text on purpose: the samples and the test data.
+The CI of this repository runs the same command on its own pull requests, with the package it has just built. It excludes the directories whose files hide text on purpose: the samples, the test data and the benchmark.
 
 ## What it checks
 
@@ -141,7 +141,7 @@ No finding does not prove a file is safe. The **What this scan checked** panel i
 - On very large HTML pages, the rendered check stops after a time limit (12 s) or a size limit; the source checks still run in full.
 - The instruction dictionary covers common Japanese and English phrasing (about 170 rules). Hidden text with another phrasing, or in another language, is rated lower. In a comment it is only `info`, which the command counts but does not list by default.
 
-Known gaps, found by testing evasions on this code:
+Known gaps, found by testing evasions on this code. The [benchmark](benchmark/README.md) has 560 synthetic files with hidden text and its visible twins, and [lists every miss and false alarm](benchmark/RESULTS.md) of the command:
 
 - An instruction that is broken up by list markers, tags or entities, or split over two comments, is not recognised as one.
 - Markdown: processing instructions, CDATA, TOML front matter, the label of a link reference definition with a real destination (`[label]: https://…`; its title is checked), reference-style image alt text and some inline CSS (for example `color:#eee` or `translateX(-9999px)`) are not checked.
