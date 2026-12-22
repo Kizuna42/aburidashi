@@ -5,7 +5,7 @@
 | | |
 | --- | --- |
 | Command | `aburidashi --format json <files>` |
-| Source | commit c3337e259b88 with local changes in packages/ |
+| Source | commit 89173a029e5b |
 | Date | 2026-12-22 |
 | Environment | Node.js 26.15.1, darwin 27.3.0 arm64 |
 | Files | 560 (manifest SHA-256 `5adcecf8cd9163716776f7dad8d2bbafcc8f199470ac808a0cb7544016ba00b7`) |

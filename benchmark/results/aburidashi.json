@@ -4,7 +4,7 @@
     "name": "aburidashi",
     "version": "0.1.0",
     "command": "aburidashi --format json <files>",
-    "source": "commit c3337e259b88 with local changes in packages/"
+    "source": "commit 89173a029e5b"
   },
   "environment": {
     "date": "2026-12-22",

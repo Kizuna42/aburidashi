@@ -63,6 +63,7 @@ Aburidashi の今の状態と、次にやることの正本です。作業を再
 
 ## 作業環境の注意
 
+- GitHub の Dependabot アラートのうち `css-what` と `domutils` は、画面を組み立てるときだけ使う `vite-prerender-plugin` の下にある。配布物には入らない。上流が新しい版に対応するまで待つ（2026-12-23 時点）。
 - Claude Code の sandbox では npm の TLS 接続と Chromium の起動が失敗する。install・E2E・`wrangler` は sandbox の外で動かす。
 - 本人のシェルには `GH_TOKEN` が設定されている。gh に保存したトークンの権限を変えるときは `env -u GH_TOKEN -u GITHUB_TOKEN gh auth refresh ...` を使う。
 - 負荷の高いマシンでは、時間に依存するテスト（巨大入力、zip bomb）が遅くなりやすい。上限は引数で小さくして試す。
