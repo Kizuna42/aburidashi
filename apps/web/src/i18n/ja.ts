@@ -338,7 +338,8 @@ export const ja: Dict = {
     annotation: { label: '注釈', explain: 'ページ上に表示されない注釈の本文です。' },
     'docx-vanish': {
       label: '隠し文字（Word）',
-      explain: 'Word の「隠し文字」書式（w:vanish）が付いた文字です。',
+      explain:
+        'Word の「隠し文字」書式（w:vanish）が付いた文字、または Word が表示しない代替内容（mc:Fallback）だけにある文字です。',
     },
     'docx-same-color': {
       label: '背景と同色（Word）',

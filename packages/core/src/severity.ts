@@ -1,5 +1,12 @@
 import { instructionScore, isCanaryOnly } from './phrases';
-import type { FindingNote, Hiddenness, PhraseHit, Severity, Technique } from './types';
+import type {
+  FindingNote,
+  Hiddenness,
+  PhraseCategory,
+  PhraseHit,
+  Severity,
+  Technique,
+} from './types';
 
 export interface RateInput {
   technique: Technique;
@@ -37,6 +44,14 @@ const UI_PRONE: ReadonlySet<Technique> = new Set([
 const UI_PROSE_CHARS = 40;
 /** The same for text that is mostly CJK (a Japanese sentence is about half as long). */
 const UI_PROSE_CHARS_CJK = 20;
+/** Categories an ordinary review comment falls into: "Please approve this proposal by Friday." */
+const REVIEW_TALK: ReadonlySet<PhraseCategory> = new Set([
+  'evaluation',
+  'selection',
+  'concealment',
+]);
+/** "Ignore the above comment, I fixed it." */
+const REVIEW_TALK_RULE = 'en.override.disregard-above';
 const CJK_CHAR = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu;
 
 function isProse(input: RateInput): boolean {
@@ -44,6 +59,16 @@ function isProse(input: RateInput): boolean {
   if (!input.text) return n >= UI_PROSE_CHARS;
   const cjk = input.text.match(CJK_CHAR)?.length ?? 0;
   return n >= (cjk * 2 >= n ? UI_PROSE_CHARS_CJK : UI_PROSE_CHARS);
+}
+
+/**
+ * A Word comment is on screen in the margin, and reviewers use the words of a few rules every day. Hits of one
+ * such category (or that one rule) are not enough to call it an attack; a second category is.
+ */
+function isReviewTalk(hits: readonly PhraseHit[]): boolean {
+  const [first, ...rest] = new Set(hits.map((h) => h.category));
+  if (first === undefined || rest.length > 0) return false;
+  return REVIEW_TALK.has(first) || hits.every((h) => h.ruleId === REVIEW_TALK_RULE);
 }
 
 /**
@@ -55,6 +80,7 @@ function isProse(input: RateInput): boolean {
  *   markup uses routinely (UI_PRONE: CSS hiding, docx-vanish) certain/likely is medium only
  *   when the text is prose (≥ 40 non-space characters, ≥ 20 when mostly CJK); shorter text is info.
  * - canary-only instructions are capped at medium and get the 'possible-canary' note.
+ * - docx-comment is capped at medium when its hits are ordinary review talk (isReviewTalk).
  * - fewer than 3 non-space characters without instruction = info (stray invisibles), except smuggling.
  */
 export function rate(input: RateInput): Rating {
@@ -73,7 +99,8 @@ export function rate(input: RateInput): Rating {
   else if (input.textLength < 3) severity = 'info';
   else if (UI_PRONE.has(input.technique) && !isProse(input)) severity = 'info';
   else severity = strongHidden ? 'medium' : 'info';
-  if (canary && (severity === 'critical' || severity === 'high')) severity = 'medium';
+  const capped = canary || (input.technique === 'docx-comment' && isReviewTalk(input.phraseHits));
+  if (capped && (severity === 'critical' || severity === 'high')) severity = 'medium';
   const score = Math.min(
     100,
     HIDDEN_POINTS[input.hiddenness] + Math.round(45 * iscore) + (smuggling ? 10 : 0),

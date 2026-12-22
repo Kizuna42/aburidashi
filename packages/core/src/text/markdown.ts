@@ -28,22 +28,26 @@ interface Block {
   kind: BlockKind;
 }
 
-const QUOTE_PREFIX = /^(?: {0,3}>[ \t]?)*/;
-const LIST_MARKER = /^ {0,3}(?:[-+*]|\d{1,9}[.)])(?:[ \t]+|$)/;
-const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})(.*)$/;
-const FENCE_CLOSE = /^[ \t]*(`{3,}|~{3,})[ \t]*$/;
-const COMMENT_START = /^ {0,3}<!--/;
+/** A bullet or an ordered list marker at the start of the pattern's lastIndex. */
+const LIST_MARKER = /(?:[-+*]|(\d{1,9})[.)])(?=[ \t\r\n]|$)/y;
+const FENCE_OPEN = /^(`{3,}|~{3,})(.*)$/;
+/** A closing fence, whatever containers it sits in; the containers are checked separately. */
+const FENCE_CLOSE = /^[ \t>]*(`{3,}|~{3,})[ \t]*$/;
+/** An info string that only names a language ("c++", "objective-c") has no room for an instruction. */
+const LANGUAGE_NAME = /^[\w+#.-]{1,20}$/;
+const COMMENT_START = /^<!--/;
 const BLANK = /^[ \t]*$/;
-const ATX_HEADING = /^ {0,3}#{1,6}(?:[ \t]|$)/;
-const BREAK_OR_UNDERLINE = /^ {0,3}(?:(?:[-*_=][ \t]*){3,}|=+|-+)[ \t]*$/;
-const REF_DEF = /^ {0,3}\[((?:[^\\[\]]|\\.){0,999})\]:[ \t]*(<[^<>\r\n]*>|[^\s<>]\S*)/;
+const ATX_HEADING = /^#{1,6}(?:[ \t]|$)/;
+const THEMATIC_BREAK = /^(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/;
+const SETEXT_UNDERLINE = /^(?:=+|-+)[ \t]*$/;
+const REF_DEF = /^\[((?:[^\\[\]]|\\.){0,999})\]:[ \t]*(<[^<>\r\n]*>|[^\s<>]\S*)/;
 /** CommonMark HTML block types 1 (ends at its closing tag) and 6 (ends at a blank line). */
-const HTML_BLOCK_1 = /^ {0,3}<(script|pre|style|textarea)(?:[\s>]|$)/i;
+const HTML_BLOCK_1 = /^<(script|pre|style|textarea)(?:[\s>]|$)/i;
 const HTML_BLOCK_6 =
-  /^ {0,3}<\/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:[\s>]|\/>|$)/i;
+  /^<\/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:[\s>]|\/>|$)/i;
 /** HTML block type 7: a lone complete tag on its line (cannot interrupt a paragraph). */
 const HTML_BLOCK_7 =
-  /^ {0,3}(?:<[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z_:][\w.:-]*(?:\s*=\s*(?:[^\s"'=<>`]+|'[^']*'|"[^"]*"))?)*\s*\/?>|<\/[A-Za-z][A-Za-z0-9-]*\s*>)[ \t]*$/;
+  /^(?:<[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z_:][\w.:-]*(?:\s*=\s*(?:[^\s"'=<>`]+|'[^']*'|"[^"]*"))?)*\s*\/?>|<\/[A-Za-z][A-Za-z0-9-]*\s*>)[ \t]*$/;
 const ANY_TAG = /<(\/?)([A-Za-z][A-Za-z0-9-]*)(?=[\s/>])[^>]*>/g;
 const BACKTICK_RUN = /`+/g;
 const ASCII_PUNCT = /[!-/:-@[-`{-~]/;
@@ -71,15 +75,14 @@ function lowerBound(sorted: readonly number[], x: number): number {
 class Source {
   readonly text: string;
   readonly lines: Line[] = [];
-  /** Blockquote depth ('>' markers) of each line. */
-  readonly depths: number[] = [];
+  /** Closing-fence candidate on each line (its run of backticks or tildes), or ''. */
+  readonly closers: string[] = [];
   /** Positions of line breaks that are followed by a blank line (the paragraph ends). */
   private readonly blankBreaks: number[] = [];
   /** Per fence character: the longest closing-fence candidate on line k or later. */
   private readonly longestCloserFrom: Record<string, number[]>;
   private commentFrom = Number.POSITIVE_INFINITY;
   private commentAt = -1;
-  private quoteMemo = { from: -1, depth: 0, end: null as number | null };
 
   constructor(text: string) {
     this.text = text;
@@ -92,10 +95,8 @@ class Source {
       this.lines.push({ start, end, next });
       start = next;
     }
-    for (const line of this.lines) {
-      const quote = QUOTE_PREFIX.exec(text.slice(line.start, line.end))?.[0] ?? '';
-      this.depths.push((quote.match(/>/g) ?? []).length);
-    }
+    for (const line of this.lines)
+      this.closers.push(FENCE_CLOSE.exec(text.slice(line.start, line.end))?.[1] ?? '');
     const n = this.lines.length;
     const ticks = new Array<number>(n + 1).fill(0);
     const tildes = new Array<number>(n + 1).fill(0);
@@ -104,9 +105,9 @@ class Source {
       const raw = text.slice(line.start, line.end);
       const prev = this.lines[k - 1];
       if (prev && BLANK.test(raw) && line.next > line.end) this.blankBreaks.push(prev.end);
-      const closer = FENCE_CLOSE.exec(raw.slice(QUOTE_PREFIX.exec(raw)?.[0].length ?? 0))?.[1];
-      ticks[k] = Math.max(ticks[k + 1] ?? 0, closer?.[0] === '`' ? closer.length : 0);
-      tildes[k] = Math.max(tildes[k + 1] ?? 0, closer?.[0] === '~' ? closer.length : 0);
+      const closer = this.closers[k] ?? '';
+      ticks[k] = Math.max(ticks[k + 1] ?? 0, closer.startsWith('`') ? closer.length : 0);
+      tildes[k] = Math.max(tildes[k + 1] ?? 0, closer.startsWith('~') ? closer.length : 0);
     }
     this.blankBreaks.reverse();
     this.longestCloserFrom = { '`': ticks, '~': tildes };
@@ -127,39 +128,332 @@ class Source {
     return this.commentAt;
   }
 
-  /**
-   * Last line of the blockquote (at least this deep) that contains line k, or null when it runs to the end.
-   * Memoized so repeated queries inside one long blockquote stay cheap.
-   */
-  quoteEnd(k: number, depth: number): number | null {
-    const memo = this.quoteMemo;
-    if (memo.depth === depth && memo.from <= k && (memo.end === null || k <= memo.end))
-      return memo.end;
-    let j = k + 1;
-    while (j < this.depths.length && (this.depths[j] ?? 0) >= depth) j++;
-    this.quoteMemo = { from: k, depth, end: j < this.depths.length ? j - 1 : null };
-    return this.quoteMemo.end;
-  }
-
   /** Whether some line after k could close a fence of this marker. */
   hasCloserAfter(k: number, marker: string): boolean {
     return (this.longestCloserFrom[marker[0] ?? '']?.[k + 1] ?? 0) >= marker.length;
   }
 }
 
-/** Container-free view of a line: blockquote markers and one list marker removed. */
-function lineBody(text: string, line: Line): { offset: number; body: string; depth: number } {
-  const raw = text.slice(line.start, line.end);
-  const quote = QUOTE_PREFIX.exec(raw)?.[0] ?? '';
-  const depth = (quote.match(/>/g) ?? []).length;
-  let body = raw.slice(quote.length);
-  let offset = line.start + quote.length;
-  const marker = LIST_MARKER.exec(body)?.[0];
-  if (marker && !BREAK_OR_UNDERLINE.test(body)) {
-    body = body.slice(marker.length);
-    offset += marker.length;
+/** A blockquote or list item that is open. */
+interface Container {
+  /** Columns from the item's own start to its content; null for a blockquote. */
+  indent: number | null;
+  /** A list item whose marker line had no content; a blank line right after it ends it. */
+  empty: boolean;
+  /** A fence opened directly in it ran to the end of the document: the shortest marker per character. */
+  unclosed: Map<string, number>;
+}
+
+const container = (indent: number | null, empty = false): Container => ({
+  indent,
+  empty,
+  unclosed: new Map(),
+});
+
+/** Nesting beyond this is read as text; it bounds the work per line. */
+const MAX_CONTAINERS = 100;
+
+/** A position in a line that counts columns, so a tab can be used up in parts. */
+class Cursor {
+  private col = 0;
+  /** Columns of a tab before pos that are still unused. */
+  private pad = 0;
+
+  constructor(
+    private readonly text: string,
+    private pos: number,
+    readonly end: number,
+  ) {}
+
+  /** Width of the white space ahead and the position of the first other character. */
+  indent(): { width: number; at: number } {
+    let at = this.pos;
+    let col = this.col;
+    for (; at < this.end; at++) {
+      if (this.text[at] === ' ') col++;
+      else if (this.text[at] === '\t') col += 4 - (col % 4);
+      else break;
+    }
+    return { width: col - this.col + this.pad, at };
   }
-  return { offset, body, depth };
+
+  /** Uses up to n columns of white space. */
+  skip(n: number): void {
+    let left = n - this.pad;
+    this.pad = Math.max(0, -left);
+    while (left > 0 && this.pos < this.end) {
+      const c = this.text[this.pos];
+      if (c !== ' ' && c !== '\t') return;
+      const width = c === ' ' ? 1 : 4 - (this.col % 4);
+      this.pos++;
+      this.col += width;
+      this.pad = Math.max(0, width - left);
+      left -= width;
+    }
+  }
+
+  /** Moves past the white space ahead and a marker of n characters. */
+  take(n: number): void {
+    this.skip(this.indent().width);
+    this.pos += n;
+    this.col += n;
+  }
+}
+
+/** What a line holds once its container markers are removed. */
+interface Entered {
+  /** Position of the first character that is not white space. */
+  offset: number;
+  body: string;
+  /** Four or more columns in: indented code or paragraph text, never the start of another block. */
+  indented: boolean;
+  /** The line continues a paragraph of containers it does not repeat the markers of. */
+  lazy: boolean;
+  /** Containers were closed or opened, so a block left open on the line before has ended. */
+  moved: boolean;
+}
+
+/**
+ * The open blockquotes and list items (CommonMark's container blocks). A fence ends with the item it was
+ * opened in, so the content column of every open item has to be known.
+ */
+class Containers {
+  private readonly src: Source;
+  private readonly root = container(null);
+  private readonly open: Container[] = [];
+
+  constructor(src: Source) {
+    this.src = src;
+  }
+
+  /** How many open containers the line continues, and the position after their markers. */
+  private match(line: Line): { matched: number; cursor: Cursor } {
+    const { text } = this.src;
+    const cursor = new Cursor(text, line.start, line.end);
+    let matched = 0;
+    for (const c of this.open) {
+      const { width, at } = cursor.indent();
+      const blank = at === line.end;
+      if (c.indent === null) {
+        if (blank || width > 3 || text[at] !== '>') break;
+        cursor.take(1);
+        cursor.skip(1);
+      } else if (blank) {
+        if (c.empty) break;
+      } else {
+        if (width < c.indent) break;
+        cursor.skip(c.indent);
+      }
+      matched++;
+    }
+    return { matched, cursor };
+  }
+
+  /** Opens the containers that start on the line; returns whether there were any. */
+  private start(cursor: Cursor, matched: number, paragraphOpen: boolean): boolean {
+    const { text } = this.src;
+    let opened = false;
+    const push = (c: Container): void => {
+      if (!opened) this.open.length = matched;
+      opened = true;
+      this.open.push(c);
+    };
+    while ((opened ? this.open.length : matched) < MAX_CONTAINERS) {
+      const { width, at } = cursor.indent();
+      if (at === cursor.end || width > 3) break;
+      if (text[at] === '>') {
+        cursor.take(1);
+        cursor.skip(1);
+        push(container(null));
+        continue;
+      }
+      LIST_MARKER.lastIndex = at;
+      const marker = LIST_MARKER.exec(text);
+      if (!marker) break;
+      const rest = text.slice(at, cursor.end);
+      if (THEMATIC_BREAK.test(rest)) break;
+      const empty = BLANK.test(rest.slice(marker[0].length));
+      // Inside a paragraph "-" underlines a heading, and only a non-empty item numbered 1 starts a list.
+      const inParagraph = paragraphOpen && !opened && matched === this.open.length;
+      if (inParagraph && (empty || (marker[1] !== undefined && Number(marker[1]) !== 1))) break;
+      cursor.take(marker[0].length);
+      const gap = cursor.indent().width;
+      const padding = empty || gap > 4 ? 1 : gap;
+      cursor.skip(padding);
+      push(container(width + marker[0].length + padding, empty));
+    }
+    return opened;
+  }
+
+  /**
+   * Moves to the next line. `leaf` is the block left open by the line before: a paragraph (its text may go on
+   * without the container markers) or raw HTML (nothing starts inside it).
+   */
+  enter(line: Line, leaf: 'paragraph' | 'html' | null): Entered {
+    const { text } = this.src;
+    const { matched, cursor } = this.match(line);
+    const all = matched === this.open.length;
+    const opened = !(all && leaf === 'html') && this.start(cursor, matched, leaf === 'paragraph');
+    const { width, at } = cursor.indent();
+    const body = text.slice(at, line.end);
+    const indented = width > 3;
+    const lazy =
+      !all && !opened && leaf === 'paragraph' && body !== '' && (indented || !startsBlock(body));
+    if (!all && !opened && !lazy) this.open.length = matched;
+    if (body !== '' && !opened) for (const c of this.open) c.empty = false;
+    return { offset: at, body, indented, lazy, moved: opened || !(all || lazy) };
+  }
+
+  /**
+   * Index of the last line of the fence opened on line k: its closing fence, or the last line of the container
+   * it was opened in. Null when it runs to the end of the document.
+   */
+  fenceEnd(k: number, marker: string): number | null {
+    const { src, open } = this;
+    const inner = open.at(-1) ?? this.root;
+    const char = marker[0] ?? '';
+    const closable = src.hasCloserAfter(k, marker);
+    // Every line to the end of the document is in these containers, as far as an earlier fence has shown.
+    const toEnd = open.length === 0 || inner.unclosed.size > 0;
+    if (!closable && toEnd) return null;
+    if (marker.length >= (inner.unclosed.get(char) ?? Number.POSITIVE_INFINITY)) return null;
+    for (let j = k + 1; j < src.lines.length; j++) {
+      const line = src.lines[j] as Line;
+      const closer = src.closers[j] ?? '';
+      const closes = closer[0] === char && closer.length >= marker.length;
+      if (toEnd && !closes) continue;
+      const { matched, cursor } = this.match(line);
+      if (matched < open.length) return j - 1;
+      const { width, at } = cursor.indent();
+      if (closes && width <= 3 && src.text[at] === char) return j;
+    }
+    inner.unclosed.set(char, marker.length);
+    return null;
+  }
+}
+
+/** Whether a line starts a block that ends a paragraph (containers aside). */
+function startsBlock(body: string): boolean {
+  return (
+    FENCE_OPEN.test(body) ||
+    ATX_HEADING.test(body) ||
+    THEMATIC_BREAK.test(body) ||
+    /^<[!?]/.test(body) ||
+    HTML_BLOCK_1.test(body) ||
+    HTML_BLOCK_6.test(body)
+  );
+}
+
+/** The block structure of a document: where Markdown applies, and what is code or already hidden. */
+interface BlockScan {
+  blocks: Block[];
+  /** Comments and reference definitions that are blocks of their own. */
+  constructs: MdConstruct[];
+  /** Info strings of the opening fences. */
+  info: MdAttribute[];
+}
+
+function scanBlocks(src: Source): BlockScan {
+  const { text, lines } = src;
+  const constructs: MdConstruct[] = [];
+  const info: MdAttribute[] = [];
+  const blocks: Block[] = [];
+  const push = (start: number, end: number, kind: BlockKind): void => {
+    if (end <= start) return;
+    const last = blocks.at(-1);
+    if (last && last.kind === kind && last.end === start) last.end = end;
+    else blocks.push({ start, end, kind });
+  };
+
+  const containers = new Containers(src);
+  let paragraphOpen = false;
+  let htmlBlock: { closer: RegExp | null } | null = null;
+  for (let k = 0; k < lines.length; k++) {
+    const line = lines[k] as Line;
+    const leaf = htmlBlock ? 'html' : paragraphOpen ? 'paragraph' : null;
+    const { offset, body, indented, lazy, moved } = containers.enter(line, leaf);
+    const blank = body === '';
+    if (moved) {
+      htmlBlock = null;
+      paragraphOpen = false;
+    }
+
+    if (htmlBlock) {
+      if (htmlBlock.closer === null && blank) {
+        htmlBlock = null;
+        push(line.start, line.next, 'md');
+        continue;
+      }
+      if (indented || !COMMENT_START.test(body)) {
+        push(line.start, line.next, 'raw');
+        if (htmlBlock.closer?.test(body)) htmlBlock = null;
+        continue;
+      }
+    }
+
+    if (indented && !blank) {
+      push(line.start, line.next, 'md');
+      continue;
+    }
+
+    const fence = FENCE_OPEN.exec(body);
+    const marker = fence?.[1] ?? '';
+    const rest = fence?.[2] ?? '';
+    if (fence && !(marker.startsWith('`') && rest.includes('`'))) {
+      const value = rest.trim();
+      if (value && !LANGUAGE_NAME.test(value)) {
+        const start = offset + marker.length + rest.indexOf(value);
+        info.push({ field: 'fence-info', start, end: start + value.length, value });
+      }
+      const last = containers.fenceEnd(k, marker);
+      if (last !== null) {
+        push(line.start, (lines[last] as Line).next, 'code');
+        k = last;
+        paragraphOpen = false;
+        continue;
+      }
+    }
+
+    if (COMMENT_START.test(body)) {
+      const close = src.commentClose(offset + 2);
+      const end = close === -1 ? text.length : close + 3;
+      push(line.start, offset, 'md');
+      constructs.push(comment(text, offset, end));
+      push(offset, end, 'hidden');
+      while (k + 1 < lines.length && (lines[k + 1] as Line).start < end)
+        containers.enter(lines[++k] as Line, 'html');
+      // Raw HTML around the comment goes on after it, unless a blank line inside the comment ended it.
+      if (htmlBlock?.closer === null && src.blankAfter(offset, end) < end) htmlBlock = null;
+      else if (htmlBlock?.closer?.test(text.slice(end, (lines[k] as Line).end))) htmlBlock = null;
+      push(end, (lines[k] as Line).next, 'raw');
+      paragraphOpen = false;
+      continue;
+    }
+
+    if (!paragraphOpen) {
+      const def = referenceDefinition(src, k, offset, body);
+      if (def) {
+        if (def.construct) constructs.push(def.construct);
+        push(line.start, (lines[def.lastLine] as Line).next, def.construct ? 'hidden' : 'md');
+        while (k < def.lastLine) containers.enter(lines[++k] as Line, 'paragraph');
+        continue;
+      }
+    }
+
+    const html1 = HTML_BLOCK_1.exec(body);
+    if (html1 || HTML_BLOCK_6.test(body) || (!paragraphOpen && HTML_BLOCK_7.test(body))) {
+      const closer = html1 ? new RegExp(`</${html1[1] ?? ''}\\s*>`, 'i') : null;
+      push(line.start, line.next, 'raw');
+      if (!closer?.test(body.slice((html1?.[0] ?? '').length))) htmlBlock = { closer };
+      paragraphOpen = false;
+      continue;
+    }
+
+    push(line.start, line.next, 'md');
+    const underline: boolean = paragraphOpen && !lazy && SETEXT_UNDERLINE.test(body);
+    paragraphOpen = !blank && !underline && !ATX_HEADING.test(body) && !THEMATIC_BREAK.test(body);
+  }
+  return { blocks, constructs, info };
 }
 
 /**
@@ -170,84 +464,7 @@ function lineBody(text: string, line: Line): { offset: number; body: string; dep
  */
 export function findMarkdownConstructs(text: string): MdConstruct[] {
   const src = new Source(text);
-  const { lines } = src;
-  const out: MdConstruct[] = [];
-  const blocks: Block[] = [];
-  const push = (start: number, end: number, kind: BlockKind): void => {
-    if (end <= start) return;
-    const last = blocks.at(-1);
-    if (last && last.kind === kind && last.end === start) last.end = end;
-    else blocks.push({ start, end, kind });
-  };
-
-  let paragraphOpen = false;
-  let htmlBlock: { closer: RegExp | null } | null = null;
-  for (let k = 0; k < lines.length; k++) {
-    const line = lines[k] as Line;
-    const { offset, body, depth } = lineBody(text, line);
-    const blank = BLANK.test(body);
-
-    if (htmlBlock) {
-      if (htmlBlock.closer === null && blank) {
-        htmlBlock = null;
-        paragraphOpen = false;
-        push(line.start, line.next, 'md');
-        continue;
-      }
-      if (!COMMENT_START.test(body)) {
-        push(line.start, line.next, 'raw');
-        if (htmlBlock.closer?.test(body)) htmlBlock = null;
-        continue;
-      }
-      htmlBlock = null;
-    }
-
-    const fence = FENCE_OPEN.exec(body);
-    if (fence && !(fence[1]?.startsWith('`') && fence[2]?.includes('`'))) {
-      const last = fenceEnd(src, k, fence[1] ?? '', depth);
-      if (last !== null) {
-        push(line.start, (lines[last] as Line).next, 'code');
-        k = last;
-        paragraphOpen = false;
-        continue;
-      }
-    }
-
-    if (COMMENT_START.test(body)) {
-      const start = offset + body.indexOf('<!--');
-      const close = src.commentClose(start + 2);
-      const end = close === -1 ? text.length : close + 3;
-      push(line.start, start, 'md');
-      out.push(comment(text, start, end));
-      push(start, end, 'hidden');
-      while (k + 1 < lines.length && (lines[k + 1] as Line).start < end) k++;
-      push(end, (lines[k] as Line).next, 'raw');
-      paragraphOpen = false;
-      continue;
-    }
-
-    if (!paragraphOpen) {
-      const def = referenceDefinition(src, k, offset, body);
-      if (def) {
-        if (def.construct) out.push(def.construct);
-        push(line.start, (lines[def.lastLine] as Line).next, def.construct ? 'hidden' : 'md');
-        k = def.lastLine;
-        continue;
-      }
-    }
-
-    const html1 = HTML_BLOCK_1.exec(body);
-    if (html1 || HTML_BLOCK_6.test(body) || (!paragraphOpen && HTML_BLOCK_7.test(body))) {
-      const closer = html1 ? new RegExp(`</${html1[1] ?? ''}\\s*>`, 'i') : null;
-      push(line.start, line.next, 'raw');
-      if (!closer?.test(body.slice((html1?.[0] ?? '').length))) htmlBlock = { closer };
-      paragraphOpen = htmlBlock !== null;
-      continue;
-    }
-
-    push(line.start, line.next, 'md');
-    paragraphOpen = !blank && !ATX_HEADING.test(body) && !BREAK_OR_UNDERLINE.test(body);
-  }
+  const { blocks, constructs: out } = scanBlocks(src);
 
   let regionStart = 0;
   for (let b = 0; b <= blocks.length; b++) {
@@ -257,23 +474,6 @@ export function findMarkdownConstructs(text: string): MdConstruct[] {
     regionStart = b + 1;
   }
   return out.filter((c) => c.payload.trim() !== '').sort((a, b) => a.start - b.start);
-}
-
-/**
- * Index of the line closing the fence opened on line k: a closing fence, or the end of the blockquote the
- * fence was opened in. Null when it never closes.
- */
-function fenceEnd(src: Source, k: number, marker: string, depth: number): number | null {
-  if (!src.hasCloserAfter(k, marker)) return depth > 0 ? src.quoteEnd(k, depth) : null;
-  const { text, lines } = src;
-  for (let j = k + 1; j < lines.length; j++) {
-    if ((src.depths[j] ?? 0) < depth) return j - 1;
-    const line = lines[j] as Line;
-    const raw = text.slice(line.start, line.end);
-    const close = FENCE_CLOSE.exec(raw.slice(QUOTE_PREFIX.exec(raw)?.[0].length ?? 0))?.[1];
-    if (close && close[0] === marker[0] && close.length >= marker.length) return j;
-  }
-  return null;
 }
 
 function comment(text: string, start: number, end: number): MdConstruct {
@@ -461,41 +661,22 @@ const FRONT_MATTER = /^(?:\u{FEFF})?---[ \t]*\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)[
 const HTML_TAG = /<[A-Za-z][A-Za-z0-9-]*(?:\s+[^<>]*?)?\/?>/g;
 const TEXT_ATTRIBUTE =
   /\s(alt|title|aria-label|aria-description|placeholder|summary|content|label|data-[\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
-const FENCE_LINE = /^ {0,3}(`{3,}|~{3,})[ \t]*([^\r\n]*)$/gm;
-
-/** Fenced code blocks as source ranges, and the info strings of their opening lines. */
-function fences(text: string): { code: [number, number][]; info: MdAttribute[] } {
-  const code: [number, number][] = [];
-  const info: MdAttribute[] = [];
-  let open: { marker: string; start: number } | null = null;
-  for (const m of text.matchAll(FENCE_LINE)) {
-    const marker = m[1] ?? '';
-    const rest = (m[2] ?? '').trim();
-    if (!open) {
-      if (marker.startsWith('`') && rest.includes('`')) continue;
-      open = { marker, start: m.index };
-      if (rest) {
-        const at = m.index + m[0].indexOf(rest);
-        info.push({ field: 'fence-info', start: at, end: at + rest.length, value: rest });
-      }
-    } else if (marker[0] === open.marker[0] && marker.length >= open.marker.length && rest === '') {
-      code.push([open.start, m.index + m[0].length]);
-      open = null;
-    }
-  }
-  if (open) code.push([open.start, text.length]);
-  return { code, info };
-}
 
 /**
  * Values a Markdown renderer never shows on the page: image alt text, link and reference titles, front
  * matter, fence info strings and text-bearing attributes of inline HTML (alt, title, aria-label, data-* …).
- * Fenced code is skipped (it is shown as code). The caller decides which values are worth reporting.
+ * Fenced code is skipped (it is shown as code), by the same blocks as findMarkdownConstructs. The caller decides
+ * which values are worth reporting.
  */
 export function findMarkdownAttributes(text: string): MdAttribute[] {
   const out: MdAttribute[] = [];
-  const { code, info } = fences(text);
-  const inCode = (pos: number): boolean => code.some(([s, e]) => pos >= s && pos < e);
+  const { blocks, info } = scanBlocks(new Source(text));
+  const code = blocks.filter((b) => b.kind === 'code');
+  const starts = code.map((b) => b.start);
+  const inCode = (pos: number): boolean => {
+    const block = code[lowerBound(starts, pos + 1) - 1];
+    return block !== undefined && pos < block.end;
+  };
   const add = (field: string, start: number, value: string): void => {
     if (!value.trim() || inCode(start)) return;
     out.push({ field, start, end: start + value.length, value });
