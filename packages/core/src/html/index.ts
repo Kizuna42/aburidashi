@@ -84,6 +84,7 @@ export function scanHtmlSource(
     ) {
       continue;
     }
+    if (region.conditional && phraseHits.length === 0) continue;
     const technique = REGION_TECHNIQUE[region.construct];
     const rating = rate({ technique, hiddenness: 'possible', phraseHits, textLength });
     const id = idFactory();

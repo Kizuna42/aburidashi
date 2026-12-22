@@ -171,6 +171,12 @@ every `<meta content>` and the `<title>` (reported on a phrase hit; prose-like m
 source **with numeric character references decoded** (`scanUnicodeWithRefs`): `&#917577;` is a tag character
 to every pipeline that reads the rendered text. Markdown gets the same decoded Unicode pass.
 
+Conditional comments (`<!--[if …]> … <![endif]-->`) are plain comments to current browsers, so one is reported
+when its text has a phrase hit and is otherwise treated as markup. Inside `<svg>` and `<math>`, `style`, `script`,
+`title` … are ordinary elements that may close themselves (`<style/>`). The source check has no tree builder, so a
+page with such content is tokenized twice, with and without that rule, and the regions are merged, so markup that
+misleads one reading does not hide the text from the other.
+
 Interface idioms: an off-screen offset of −999 px or more (skip links, image replacement) is `possible` like the
 `.sr-only` clip pattern (`likely` with `aria-hidden`). `color: transparent` over the element's own gradient or
 image is usually gradient text (`background-clip: text`), so it is only `possible`; the engine may set
@@ -235,6 +241,13 @@ stability, but no scanner emits it.
 `custom.xml`, document variables in `word/settings.xml` (`w:docVar`) and `customXml/item*.xml` (JSZip +
 @xmldom/xmldom, no DOM).
 
+`mc:AlternateContent` holds the same content in several versions. Word paints one (taken to be the first
+`mc:Choice`, else the `mc:Fallback`), while extractors may read another (mammoth takes the Fallback). In block,
+inline, run and drawing content the painted branch is read in place, text without a run or paragraph around it
+included. The other branches are compared with it paragraph by paragraph, ignoring white space; text the painted
+branch lacks follows as hidden paragraphs (`docx-vanish`, `likely`, §4.1). An identical VML twin of a text box
+adds nothing. `mc:AlternateContent` around table rows or cells is not read.
+
 Zip-bomb limits (`DOCX_LIMITS` in `docx/package.ts`): at most 24 MB inflated per part, 64 MB for all parts of a
 package and 10 000 ZIP entries. The declared size is only a pre-check; inflating streams and stops at the
 limit. Breaching one fails the scan with "This DOCX is too large to scan safely (…)" (`DocxLimitError`).
@@ -279,6 +292,9 @@ Each section after the body starts with a blank line and a heading line `— <pa
   is mostly CJK; shorter text (menus, closed modals, inactive tabs, honeypot labels, spacers, template notes) is
   info. Same-colour text, PDF techniques and `md-hidden-html` are deliberate tricks and keep the table.
 - Canary-only hits cap at **medium** + note `possible-canary`.
+- A `docx-comment` is visible in Word's margin, and reviewers write "please approve this proposal" every day. It
+  caps at **medium** when all its hits are of one category among `evaluation`, `selection` and `concealment`, or
+  when `en.override.disregard-above` is the only rule. Two or more distinct categories lift the cap.
 - Hiddenness: _certain_ = provably not rendered (ink 0, vanish, display:none, tag chars);
   _likely_ = rendered but not perceivable (tiny, low contrast, off-screen); _possible_ = not part of the page
   by nature (comments, metadata, annotations).
@@ -301,7 +317,8 @@ Each section after the body starts with a blank line and a heading line `— <pa
   `'w:szCs'`, `'w:w'` or `'w:comment'`; for text boxes `'wp:extent'` (value `'cx x cy'` in EMU),
   `'wp:positionH'` / `'wp:positionV'` (posOffset in EMU), `'v:width'`, `'v:height'`, `'v:margin-left'`, `'v:left'`,
   `'v:margin-top'`, `'v:top'` (points); for non-rendered text `'wp:docPr@descr'`, `'wp:docPr@title'`,
-  `'w:tooltip'`, `'w:instrText'` (value `'text'`).
+  `'w:tooltip'`, `'w:instrText'` (value `'text'`); for text only an unpainted `mc:AlternateContent` branch has,
+  `'mc:Fallback'` or `'mc:Choice'` (value `'text'`, technique `docx-vanish`).
 - `value`: `'true'` (vanish), `'#rrggbb'` or `'noFill'` (text colour), half-points as a number (`w:sz` /
   `w:szCs`), percent as a number (`w:w`), the author or `'id N'` (`w:comment`).
 - `style` (string): `w:vanish` came from a style, not direct formatting — the id of the table, paragraph or
@@ -359,6 +376,10 @@ size), all in CSS px.
   strings and text attributes of inline HTML (`alt`, `title`, `aria-label`, `data-*` …) — are `metadata`
   (`possible`) with `source` evidence `{ construct: 'md-attribute', field: 'alt' | 'title' | 'front-matter' |
   'fence-info' | <attribute> }`, reported only with phrase hits or more than 200 characters.
+- Fenced code is visible, so comments and attributes in it are not reported. Blockquotes and list items are tracked
+  as in CommonMark (`Containers` in `text/markdown.ts`): a fence inside one ends with it, before the first
+  non-blank line indented less than the item's content. A fence that would run to the end of the document is not
+  treated as code. Comments and attributes use the same blocks.
 
 ### 4.4 Labels: one source
 
@@ -503,7 +524,8 @@ interface SampleEntry {
 ## 8. Testing
 
 - `pnpm --filter @aburidashi/core test` — Vitest: decoders round-trip, each detector golden + negative cases,
-  phrase rules (each rule's `example` must match; benign corpus must not), severity table, report schema.
+  phrase rules (each rule's `example` must match; benign corpus must not; 20 KB of repeated input must finish in
+  under 1 s of CPU time), severity table, report schema.
 - `pnpm e2e` — Playwright (Chromium) against `vite preview` with CSP: each sample's expectations from
   `manifest.json`, X-ray boxes present, zero external requests, screenshots.
 - Chromium and npm need to run **outside** the agent sandbox on this machine (mach-port / TLS-proxy limits).

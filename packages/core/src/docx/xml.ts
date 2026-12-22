@@ -19,6 +19,7 @@ const NAMESPACES = {
   ],
   wps: ['http://schemas.microsoft.com/office/word/2010/wordprocessingShape'],
   v: ['urn:schemas-microsoft-com:vml'],
+  w16se: ['http://schemas.microsoft.com/office/word/2015/wordml/symex'],
   mc: ['http://schemas.openxmlformats.org/markup-compatibility/2006'],
   m: [
     'http://schemas.openxmlformats.org/officeDocument/2006/math',

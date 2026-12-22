@@ -352,7 +352,8 @@ export const en: Dict = {
     },
     'docx-vanish': {
       label: 'Hidden text (Word)',
-      explain: 'Runs formatted with Word’s “hidden” property (w:vanish).',
+      explain:
+        'Runs formatted with Word’s “hidden” property (w:vanish), or text kept only in an alternative version of the content that Word does not show (mc:Fallback).',
     },
     'docx-same-color': {
       label: 'Same colour as background (Word)',

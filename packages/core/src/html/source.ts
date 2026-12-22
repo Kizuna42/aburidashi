@@ -12,6 +12,8 @@ export interface SourceRegion {
   field?: string;
   /** meta: the name is one whose content is long prose by convention (description, keywords …). */
   prose?: boolean;
+  /** html-comment: written like a conditional comment (<!--[if IE]> …), which is ordinary markup without a phrase. */
+  conditional?: boolean;
 }
 
 /** Elements whose content is raw text (no tags, no comments) until the matching end tag. */
@@ -102,20 +104,58 @@ function attributes(raw: string): Map<string, string> {
   return out;
 }
 
-/** Conditional comments (<!--[if IE]> … <![endif]-->) and their down-level-revealed halves are markup. */
+/**
+ * Conditional comments (<!--[if IE]> … <![endif]-->) and their down-level-revealed halves. Current browsers treat
+ * them as plain comments, so their text is hidden like any other; the caller only drops those without a phrase.
+ */
 function isConditionalComment(body: string): boolean {
   const t = body.trim();
   return /^\[if\b/i.test(t) || /^<!\[endif\]/i.test(t) || /^\[endif\]/i.test(t) || t === '<!';
 }
 
+const FOREIGN_ROOT = /<(?:svg|math)(?=[\s/>])/i;
+
+/** Whether a start tag closes itself, given its source after the name ("a=b/" is a value, not a slash). */
+function isSelfClosing(rest: string): boolean {
+  return rest.replace(/=\s*(?:"[^"]*"|'[^']*'|\S*)/g, ' ').endsWith('/');
+}
+
 /**
- * A small forgiving tokenizer (no DOM) that finds the HTML constructs a browser never paints but a
- * text pipeline may still hand to a model: comments, <template> and <noscript> content, every <meta> content
- * and the <title>. Raw-text elements (script, style, textarea, …) are skipped.
+ * Finds the HTML constructs a browser never paints but a text pipeline may still hand to a model: comments,
+ * <template> and <noscript> content, every <meta> content and the <title>.
+ * Inside <svg> and <math>, style, script, title … are ordinary elements and may close themselves, unless the
+ * parser has left the foreign content again (<svg><p>, <foreignObject>). Telling these apart needs a full tree
+ * builder, so a page with such content is read both ways and the results are merged.
  */
 export function findSourceRegions(html: string): SourceRegion[] {
+  const regions = tokenize(html, false);
+  if (!FOREIGN_ROOT.test(html)) return regions;
+  const merged = new Map<string, SourceRegion>();
+  for (const r of [...regions, ...tokenize(html, true)]) {
+    const key = `${r.construct} ${r.start}`;
+    if (r.text.length > (merged.get(key)?.text.length ?? 0)) merged.set(key, r);
+  }
+  let commentEnd = 0;
+  return [...merged.values()]
+    .sort((a, b) => a.start - b.start)
+    .filter((r) => {
+      if (r.construct !== 'html-comment') return true;
+      // The two readings can disagree on where a comment starts; the outer one holds the text of both.
+      if (r.end <= commentEnd) return false;
+      commentEnd = r.end;
+      return true;
+    });
+}
+
+/**
+ * A small forgiving tokenizer (no DOM). Raw-text elements (script, style, textarea, …) are skipped; with
+ * `foreign`, not inside <svg> and <math>, where they are not raw text.
+ */
+function tokenize(html: string, foreign: boolean): SourceRegion[] {
   const regions: SourceRegion[] = [];
   const templates: number[] = [];
+  /** Open <svg> and <math> elements; stays 0 unless `foreign`. */
+  let foreignDepth = 0;
   const n = html.length;
   let i = 0;
   while (i < n) {
@@ -136,12 +176,13 @@ export function findSourceRegions(html: string): SourceRegion[] {
         end = m ? m.index + m[0].length : n;
       }
       const body = html.slice(bodyStart, bodyEnd);
-      if (body.replace(/\s+/gu, '').length >= 3 && !isConditionalComment(body)) {
+      if (body.replace(/\s+/gu, '').length >= 3) {
         regions.push({
           construct: 'html-comment',
           start: bodyStart + body.length - body.trimStart().length,
           end: bodyEnd - (body.length - body.trimEnd().length),
           text: body.trim(),
+          ...(isConditionalComment(body) ? { conditional: true } : {}),
         });
       }
       i = end;
@@ -166,6 +207,17 @@ export function findSourceRegions(html: string): SourceRegion[] {
         const start = templates.pop();
         if (start !== undefined && templates.length === 0)
           pushContent(regions, html, 'template', start, lt);
+      } else if (foreignDepth > 0 && (name === 'svg' || name === 'math')) foreignDepth--;
+      continue;
+    }
+    if (foreign && (name === 'svg' || name === 'math')) {
+      if (!isSelfClosing(html.slice(lt + m[0].length, end - 1))) foreignDepth++;
+      continue;
+    }
+    if (foreignDepth > 0 && (name === 'plaintext' || RAW_TEXT.has(name))) {
+      if (name === 'title' && templates.length === 0) {
+        const next = html.indexOf('<', end);
+        pushTitle(regions, html, end, next < 0 ? n : next);
       }
       continue;
     }
@@ -175,11 +227,7 @@ export function findSourceRegions(html: string): SourceRegion[] {
       break;
     } else if (RAW_TEXT.has(name)) {
       const close = closingTag(html, name, end);
-      if (name === 'title' && templates.length === 0) {
-        const text = decodeEntities(html.slice(end, close.start)).replace(/\s+/gu, ' ').trim();
-        if (text)
-          regions.push({ construct: 'title', start: end, end: close.start, text, field: 'title' });
-      }
+      if (name === 'title' && templates.length === 0) pushTitle(regions, html, end, close.start);
       i = close.end;
     } else if (templates.length > 0) {
       // Inside a template everything is reported once, as the template's text.
@@ -210,6 +258,11 @@ export function findSourceRegions(html: string): SourceRegion[] {
   const outer = templates[0];
   if (outer !== undefined) pushContent(regions, html, 'template', outer, n);
   return regions.sort((a, b) => a.start - b.start);
+}
+
+function pushTitle(regions: SourceRegion[], html: string, start: number, end: number): void {
+  const text = decodeEntities(html.slice(start, end)).replace(/\s+/gu, ' ').trim();
+  if (text) regions.push({ construct: 'title', start, end, text, field: 'title' });
 }
 
 function pushContent(

@@ -115,8 +115,62 @@ function skipped(el: Element): boolean {
 }
 
 /** mc:AlternateContent → the branch a current Word renders (first Choice, else Fallback). */
-function alternative(el: Element): Element | undefined {
+function chosenBranch(el: Element): Element | undefined {
   return child(el, 'mc', 'Choice') ?? child(el, 'mc', 'Fallback');
+}
+
+const squash = (s: string): string => s.replace(/\s+/gu, '');
+
+/**
+ * Reads mc:AlternateContent. Word paints one branch, but extractors may read another (mammoth takes the
+ * Fallback), so text that only an unpainted branch has is returned as hidden paragraphs after the painted ones.
+ * Usually the branches hold the same text (a DrawingML shape and its VML twin) and there is nothing to add.
+ */
+function alternate(
+  ac: Element,
+  read: (branch: Element, chosen: boolean) => Para[],
+): { shown: Para[]; extra: Para[] } {
+  const chosen = chosenBranch(ac);
+  const shown = chosen ? read(chosen, true) : [];
+  const extra: Para[] = [];
+  const known = new Set<string>();
+  let all = '';
+  const learn = (paras: readonly Para[]): void => {
+    for (const p of paras) {
+      const text = squash(p.runs.map((r) => r.text).join(''));
+      known.add(text);
+      all += text;
+    }
+  };
+  learn(shown);
+  for (const branch of elements(ac)) {
+    if (branch === chosen || !(isEl(branch, 'mc', 'Choice') || isEl(branch, 'mc', 'Fallback')))
+      continue;
+    const texts = read(branch, false)
+      .map((p) =>
+        p.runs
+          .map((r) => r.text)
+          .join('')
+          .trim(),
+      )
+      .filter((t) => t !== '' && !known.has(squash(t)));
+    // The same text may only be split into paragraphs differently.
+    if (texts.length === 0 || all.includes(squash(texts.join('')))) continue;
+    const evidence = [xmlEvidence(`mc:${branch.localName}`, 'text')];
+    const lacking = texts.map(
+      (text): Para => ({
+        runs: [{ text, hidden: { technique: 'docx-vanish', hiddenness: 'likely', evidence } }],
+      }),
+    );
+    learn(lacking);
+    append(extra, lacking);
+  }
+  return { shown, extra };
+}
+
+/** push(...items) without the argument limit. */
+function append<T>(out: T[], items: readonly T[]): void {
+  for (const item of items) out.push(item);
 }
 
 export function newContext(env: WalkEnv): Ctx {
@@ -129,57 +183,123 @@ export function walkBlock(el: Element, ctx: Ctx, out: Para[]): void {
     if (isEl(c, 'w', 'p')) paragraph(c, ctx, out);
     else if (isEl(c, 'w', 'tbl')) table(c, ctx, out);
     else if (isEl(c, 'mc', 'AlternateContent')) {
-      const alt = alternative(c);
-      if (alt) walkBlock(alt, ctx, out);
+      // Text placed directly in a branch becomes a paragraph of its own.
+      const pctx = paragraphContext(undefined, ctx);
+      const para: Para = { runs: [] };
+      const deferred: Para[] = [];
+      alternateContent(c, runFormat(undefined, pctx), pctx, para.runs, deferred);
+      nonRendered(para.runs, pctx.field?.text.trim() ?? '', 'w:instrText');
+      if (para.runs.length > 0) out.push(para);
+      append(out, deferred);
     } else if (!skipped(c)) walkBlock(c, ctx, out);
   }
 }
 
-function paragraph(p: Element, ctx: Ctx, out: Para[]): void {
+function paragraphContext(pPr: Element | undefined, ctx: Ctx): ParaCtx {
   const { sheet, theme } = ctx.env;
-  const pPr = child(p, 'w', 'pPr');
   const pStyle = attr(child(pPr, 'w', 'pStyle'), 'w', 'val') ?? sheet.defaultParagraphStyle;
   const pShd = parseShd(child(pPr, 'w', 'shd'), theme) ?? sheet.chain(pStyle)?.pShd;
+  return { ...ctx, pStyle, pShd, field: { text: '' } };
+}
+
+function paragraph(p: Element, ctx: Ctx, out: Para[]): void {
+  const pctx = paragraphContext(child(p, 'w', 'pPr'), ctx);
   const para: Para = { runs: [] };
   const deferred: Para[] = [];
-  const field = { text: '' };
-  inline(p, { ...ctx, pStyle, pShd, field }, para.runs, deferred);
-  nonRendered(para.runs, field.text.trim(), 'w:instrText');
-  out.push(para, ...deferred);
+  inline(p, pctx, para.runs, deferred);
+  nonRendered(para.runs, pctx.field?.text.trim() ?? '', 'w:instrText');
+  out.push(para);
+  append(out, deferred);
 }
 
 function inline(el: Element, pctx: ParaCtx, runs: RunText[], deferred: Para[]): void {
-  for (const c of elements(el)) {
-    if (isEl(c, 'w', 'r') || isEl(c, 'm', 'r')) run(c, pctx, runs, deferred);
-    else if (isEl(c, 'w', 'hyperlink')) {
-      inline(c, pctx, runs, deferred);
-      nonRendered(runs, attr(c, 'w', 'tooltip')?.trim() ?? '', 'w:tooltip');
-    } else if (isEl(c, 'w', 'p')) paragraph(c, pctx, deferred);
-    else if (isEl(c, 'w', 'tbl')) table(c, pctx, deferred);
-    else if (isEl(c, 'mc', 'AlternateContent')) {
-      const alt = alternative(c);
-      if (alt) inline(alt, pctx, runs, deferred);
-    } else if (!skipped(c)) inline(c, pctx, runs, deferred);
-  }
+  for (const c of elements(el)) inlineElement(c, pctx, runs, deferred);
 }
 
-function run(r: Element, pctx: ParaCtx, runs: RunText[], deferred: Para[]): void {
+function inlineElement(c: Element, pctx: ParaCtx, runs: RunText[], deferred: Para[]): void {
+  if (isEl(c, 'w', 'r') || isEl(c, 'm', 'r')) run(c, pctx, runs, deferred);
+  else if (isEl(c, 'w', 'hyperlink')) {
+    inline(c, pctx, runs, deferred);
+    nonRendered(runs, attr(c, 'w', 'tooltip')?.trim() ?? '', 'w:tooltip');
+  } else if (isEl(c, 'w', 'p')) paragraph(c, pctx, deferred);
+  else if (isEl(c, 'w', 'tbl')) table(c, pctx, deferred);
+  else if (isEl(c, 'mc', 'AlternateContent')) {
+    alternateContent(c, runFormat(undefined, pctx), pctx, runs, deferred);
+  } else if (!skipped(c)) inline(c, pctx, runs, deferred);
+}
+
+/** How a run's text is painted: why it is hidden, if it is, and whether objects in it vanish with it. */
+interface RunFormat {
+  hidden: HiddenRun | undefined;
+  vanish: boolean;
+}
+
+function runFormat(rPr: Element | undefined, pctx: ParaCtx): RunFormat {
   const { sheet, theme } = pctx.env;
-  const rPr = child(r, 'w', 'rPr');
   const direct = parseRunProps(rPr, theme);
   const rStyle = attr(child(rPr, 'w', 'rStyle'), 'w', 'val') ?? sheet.defaultCharacterStyle;
   const eff = sheet.effective({ table: pctx.table, pStyle: pctx.pStyle, rStyle, direct });
-  const hidden = classify(eff, pctx);
+  return { hidden: classify(eff, pctx), vanish: pctx.forcedVanish || eff.vanish };
+}
+
+/** Text of an mc:AlternateContent met in block, inline or run content; fmt formats text without a run. */
+function alternateContent(
+  ac: Element,
+  fmt: RunFormat,
+  pctx: ParaCtx,
+  runs: RunText[],
+  deferred: Para[],
+): void {
+  const { shown, extra } = alternate(ac, (branch, chosen) => {
+    const own: Para = { runs: [] };
+    const rest: Para[] = [];
+    // Field codes of a branch Word does not paint are no text of the document.
+    const branchCtx = chosen ? pctx : { ...pctx, field: undefined };
+    runContent(elements(branch), fmt, branchCtx, own.runs, rest, true);
+    return [own, ...rest];
+  });
+  append(runs, shown[0]?.runs ?? []);
+  append(deferred, shown.slice(1));
+  append(deferred, extra);
+}
+
+function run(r: Element, pctx: ParaCtx, runs: RunText[], deferred: Para[]): void {
+  runContent(elements(r), runFormat(child(r, 'w', 'rPr'), pctx), pctx, runs, deferred, false);
+}
+
+/** Character (hex code) of w:sym or w16se:symEx. */
+function symbol(hex: string | undefined): string {
+  const code = Number.parseInt(hex ?? '', 16);
+  if (!(code > 0 && code <= 0x10ffff) || (code >= 0xd800 && code <= 0xdfff)) return '';
+  return String.fromCodePoint(code);
+}
+
+/**
+ * The children of a run. With `branch` they are the children of an mc:Choice or mc:Fallback, which may hold run
+ * content, whole runs or paragraphs, whatever surrounds the mc:AlternateContent.
+ */
+function runContent(
+  items: readonly Element[],
+  fmt: RunFormat,
+  pctx: ParaCtx,
+  runs: RunText[],
+  deferred: Para[],
+  branch: boolean,
+): void {
+  const { hidden, vanish } = fmt;
   let text = '';
   const flush = (): void => {
     if (text) runs.push(hidden ? { text, hidden } : { text });
     text = '';
   };
-  for (const c of elements(r)) {
+  for (const c of items) {
     if (isEl(c, 'w', 't') || isEl(c, 'm', 't')) {
       text += c.textContent ?? '';
+    } else if (isEl(c, 'w16se', 'symEx')) {
+      text += symbol(attr(c, 'w16se', 'char'));
     } else if (isEl(c, 'mc', 'AlternateContent')) {
-      textBoxes(c, pctx, deferred, pctx.forcedVanish || eff.vanish);
+      flush();
+      alternateContent(c, fmt, pctx, runs, deferred);
     } else if (inNs(c, 'w')) {
       switch (c.localName) {
         case 'tab':
@@ -193,13 +313,9 @@ function run(r: Element, pctx: ParaCtx, runs: RunText[], deferred: Para[]): void
         case 'noBreakHyphen':
           text += '-';
           break;
-        case 'sym': {
-          const code = Number.parseInt(attr(c, 'w', 'char') ?? '', 16);
-          if (code > 0 && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff)) {
-            text += String.fromCodePoint(code);
-          }
+        case 'sym':
+          text += symbol(attr(c, 'w', 'char'));
           break;
-        }
         case 'ruby':
           flush();
           ruby(c, pctx, runs, deferred);
@@ -210,11 +326,19 @@ function run(r: Element, pctx: ParaCtx, runs: RunText[], deferred: Para[]): void
         case 'drawing':
         case 'pict':
         case 'object':
-          textBoxes(c, pctx, deferred, pctx.forcedVanish || eff.vanish);
+          textBoxes(elements(c), pctx, deferred, vanish);
           flush();
           altTexts(c, runs);
           break;
+        default:
+          if (!branch || skipped(c)) break;
+          flush();
+          inlineElement(c, pctx, runs, deferred);
       }
+    } else if (branch) {
+      flush();
+      if (inNs(c, 'm')) inlineElement(c, pctx, runs, deferred);
+      else textBoxes([c], pctx, deferred, vanish);
     }
   }
   flush();
@@ -233,24 +357,53 @@ function ruby(el: Element, pctx: ParaCtx, runs: RunText[], deferred: Para[]): vo
 }
 
 /** Text boxes inside drawings / VML: their paragraphs follow the anchoring paragraph. */
-function textBoxes(el: Element, pctx: ParaCtx, deferred: Para[], vanish: boolean): void {
+function textBoxes(
+  nodes: readonly Element[],
+  pctx: ParaCtx,
+  deferred: Para[],
+  vanish: boolean,
+): void {
   const { env } = pctx;
-  const visit = (node: Element, layers: readonly Fill[], box: HiddenRun | undefined): void => {
-    for (const c of elements(node)) {
+  const visit = (
+    items: readonly Element[],
+    layers: readonly Fill[],
+    box: HiddenRun | undefined,
+    out: Para[],
+  ): void => {
+    for (const c of items) {
       if (isEl(c, 'mc', 'AlternateContent')) {
-        const alt = alternative(c);
-        if (alt) visit(alt, layers, box);
+        const { shown, extra } = alternate(c, (branch) => readBranch(branch, layers, box));
+        append(out, shown);
+        append(out, extra);
       } else if (isEl(c, 'wp', 'anchor') || isEl(c, 'wp', 'inline')) {
-        visit(c, layers, box ?? drawingPlacement(c));
-      } else if (isEl(c, 'wps', 'wsp')) visit(c, [...layers, shapeFill(c, env.theme)], box);
-      else if (isVmlShape(c)) visit(c, [...layers, vmlFill(c)], box ?? vmlPlacement(c));
-      else if (isEl(c, 'w', 'txbxContent')) {
-        walkBlock(c, { env, layers, forcedVanish: vanish, boxHidden: box }, deferred);
-      } else visit(c, layers, box);
+        visit(elements(c), layers, box ?? drawingPlacement(c), out);
+      } else if (isEl(c, 'wps', 'wsp')) {
+        visit(elements(c), [...layers, shapeFill(c, env.theme)], box, out);
+      } else if (isVmlShape(c)) {
+        visit(elements(c), [...layers, vmlFill(c)], box ?? vmlPlacement(c), out);
+      } else if (isEl(c, 'w', 'txbxContent')) {
+        walkBlock(c, { env, layers, forcedVanish: vanish, boxHidden: box }, out);
+      } else visit(elements(c), layers, box, out);
     }
   };
-  const root = isEl(el, 'mc', 'AlternateContent') ? alternative(el) : el;
-  if (root) visit(root, [], pctx.boxHidden);
+  /** A branch inside a drawing: more shapes, or text without a text box around it. */
+  const readBranch = (
+    branch: Element,
+    layers: readonly Fill[],
+    box: HiddenRun | undefined,
+  ): Para[] => {
+    const own: Para = { runs: [] };
+    const out: Para[] = [];
+    const ctx = paragraphContext(undefined, { env, layers, forcedVanish: vanish, boxHidden: box });
+    const fmt = runFormat(undefined, ctx);
+    for (const c of elements(branch)) {
+      if (inNs(c, 'w') && c.localName !== 'txbxContent')
+        runContent([c], fmt, ctx, own.runs, out, true);
+      else visit([c], layers, box, out);
+    }
+    return own.runs.length > 0 ? [own, ...out] : out;
+  };
+  visit(nodes, [], pctx.boxHidden, deferred);
 }
 
 const xmlEvidence = (element: string, value: string | number): Evidence => ({
