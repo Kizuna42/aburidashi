@@ -46,7 +46,7 @@ const FIXED_FIELDS: ReadonlySet<string> = new Set(
     // HTML and Markdown
     'title description keywords author og:title og:description twitter:title twitter:description',
     'alt aria-label aria-description aria-roledescription aria-placeholder aria-valuetext placeholder',
-    'label summary content value srcdoc front-matter fence-info',
+    'label summary content value srcdoc front-matter fence-info ref-label',
     'audio canvas iframe object video',
   ].flatMap((names) => names.split(' ')),
 );
@@ -59,7 +59,8 @@ const HEX_COLOR = /#[0-9a-f]{3,8}\b/gi;
 const VALUE_WORDS: ReadonlySet<string> = new Set(
   (
     'true text nofill x none hidden collapse zero area image gradient rgb rgba white black transparent ' +
-    'px pt em rem vw vh rect inset circle scale scalex scaley'
+    'px pt em rem vw vh rect inset circle scale scalex scaley translate translatex translatey matrix ' +
+    'hsl hsla hwb lab lch oklab oklch color srgb deg'
   ).split(' '),
 );
 
