@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { ReportV1Schema, reportToMarkdown, toReportV1 } from '../src/report';
+import { reportToMarkdown, toReportV1 } from '../src/report';
 import { finalizeScan } from '../src/scan';
 import type { Finding, PhraseHit, ScanResult } from '../src/types';
+import { ReportV1Schema } from './report-schema';
 
 const ZWSP = String.fromCodePoint(0x200b);
 const IVS = String.fromCodePoint(0xe0100);

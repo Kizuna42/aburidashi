@@ -10,7 +10,7 @@ export {
   normalizeForMatch,
   PHRASE_RULES,
 } from './phrases';
-export { type ReportV1, ReportV1Schema, reportToMarkdown, toReportV1 } from './report';
+export { type ReportV1, reportToMarkdown, toReportV1 } from './report';
 export { finalizeScan, summarize } from './scan';
 export { type RateInput, type Rating, rate } from './severity';
 export { scanTextLike } from './text';

@@ -43,18 +43,32 @@ anything, sanitized "clean" export.
 ```
 apps/web (Vite + Preact + @preact/signals)
  ├─ src/ui/…            screens & components (no engine logic)
- ├─ src/engine/index.ts scanFile(): detect kind → engine → core.finalizeScan()
- ├─ src/engine/pdf.ts   pdf.js orchestration: render A/B, text content, op list → core.pdf.*
+ ├─ src/engine/index.ts scanFile(): core.createScanFile() with the browser's engines, each loaded on demand
+ ├─ src/engine/pdf.ts   browser host of core's PDF engine: canvas elements, object URLs, /pdfjs/ paths
  ├─ src/engine/html.ts  sandboxed iframe (srcdoc, sandbox="allow-same-origin", no scripts) → observations
  └─ src/engine/network.ts  PerformanceObserver monitor
 packages/core (pure TS, no DOM; runs in browser, Worker and Node)
  ├─ unicode/  scanUnicode + decoders           ├─ phrases/  dictionary + matcher + score
  ├─ severity.ts rate()                         ├─ text/     txt + md
  ├─ docx/     JSZip + @xmldom/xmldom           ├─ html/     observation classifier + source checks
- ├─ pdf/      ink.ts, oplist.ts, classify.ts, meta.ts
- ├─ scan.ts   finalizeScan/summarize            └─ report.ts ReportV1 (zod) + Markdown
+ ├─ pdf/      ink.ts, oplist.ts, classify.ts, meta.ts; engine.ts: render A/B, text content, op list
+ ├─ scan-file.ts  createScanFile(): size limit → kind → hash → engine → finalizeScan()
+ ├─ scan.ts   finalizeScan/summarize            └─ report.ts ReportV1 + Markdown
 tools/fixtures  deterministic sample generator (pdf-lib + subset-font + JSZip) → apps/web/public/samples
 ```
+
+**One engine, two hosts.** Everything that decides a finding is in `packages/core`. A host passes in what differs:
+
+- `createScanFile(engines)` (`@aburidashi/core/scan-file`) takes the format scanners. `html` is optional: a host
+  that cannot compute styles omits it, and HTML then fails with `ScanError` `'unsupported'`.
+- `createPdfScanner(host)` (`@aburidashi/core/pdf-engine`) takes a `PdfHost`: the pdf.js module (core imports only
+  its types), the asset URLs, a canvas factory and, for a UI, page-image encoding. Without `encodePage`,
+  `humanImage` is `''` and `textlessImage` is absent. A host that should agree with the web app on CMYK colours
+  must pass `iccUrl` too.
+- The root entry `@aburidashi/core` does not re-export these two, so the web entry chunk stays small.
+  `@aburidashi/core/limits` holds the size limit and imports nothing.
+
+The zod schema of the report is in `packages/core/test/report-schema.ts`: only tests validate reports.
 
 Static hosting on Cloudflare Workers Static Assets (`wrangler.jsonc`, no Worker code). Security headers
 (CSP etc.) via `apps/web/public/_headers`; the same CSP is applied by `vite preview` so E2E runs under it.
@@ -69,10 +83,9 @@ Caching (`Cache-Control`):
 - `/pdfjs/*` (worker, `cmaps/`, `standard_fonts/`, `wasm/`, `iccs/`) — **no** immutable header on purpose:
   the names are not hashed and a pdfjs-dist upgrade replaces them under the same URLs (a `.version` stamp in
   `public/pdfjs/` decides whether to recopy). They keep the host's default revalidating cache.
-- `iccs/` is copied because pdfjs-dist 6.5 ships it (`CGATS001Compat-v2-micro.icc`, the CMYK profile), but
-  `engine/pdf.ts` does not pass `iccUrl` yet, so for DeviceCMYK pdf.js falls back to its built-in conversion
-  (and warns "missing `iccUrl`"). If `iccUrl: '/pdfjs/iccs/'` is turned on, the worker fetches the profile
-  same-origin (`connect-src 'self'`) and it keeps the `/pdfjs/*` caching above (never `immutable`).
+- `iccs/` holds the CMYK profile (`CGATS001Compat-v2-micro.icc`). The web app passes `iccUrl: '/pdfjs/iccs/'`, so
+  the worker fetches it same-origin (`connect-src 'self'`) for DeviceCMYK, with the `/pdfjs/*` caching above
+  (never `immutable`).
 - `/samples/*` and `index.html` — host default (revalidate).
 
 ### 2.1 PDF perception — differential rendering (validated by spike, 2026-12-17)
@@ -117,13 +130,13 @@ Rules that do not trust the render (they apply with or without perception):
 - **Small print** — below 4 pt and below 0.35 × the body median is `tiny-font` `possible` (info without an
   instruction); the `likely` tier stays below 2 pt, or below 3 pt and 0.3 × the body median.
 
-**Page limit.** At most `MAX_PDF_PAGES` (1,000, `engine/pdf.ts`) pages are read at all: past
+**Page limit.** At most `MAX_PDF_PAGES` (1,000, `pdf/engine.ts`) pages are read at all: past
 `maxPerceptionPages` each page still costs a render and an operator list, and a tiny file with a huge page tree
 could otherwise keep the tab busy for hours. Pages after 1,000 are not scanned: `pdf-structure` and
 `pdf-annotations` are `partial` with detail `'pages 1-1000 of N'` (`pdf-perception` says how far the render
 check went the same way: `partial` `'pages 1-100 of N'`, or `skipped` `'pages 0 of N'`). Document-level
 metadata (info dictionary, XMP, outline, attachments) does not depend on the page limit; it has its own caps
-(`pdf-helpers.ts`: 2,000 outline titles, the bodies of the first 32 attachments, 1 MB each), and past them or
+(`engine-helpers.ts`: 2,000 outline titles, the bodies of the first 32 attachments, 1 MB each), and past them or
 when a part is unreadable `pdf-metadata` is `partial` with a detail such as `'outline 2000+, attachments 3'`.
 
 Known gaps (stated in UI coverage): OCR text, glyph remapping, text hidden behind images that are drawn
@@ -148,7 +161,7 @@ only with phrase hits, invisible characters or more than 200 characters.
 
 Annotations are read with `getAnnotations({ intent: 'any' })` (Hidden/NoView ones included; extractors read
 them all the same). Each text an extractor can get from an annotation is a separate field, named
-`'<Subtype> /<key>'` (`pdf-helpers.ts` `annotationTexts`): the bare subtype for `/Contents` (`'Text'`),
+`'<Subtype> /<key>'` (`engine-helpers.ts` `annotationTexts`): the bare subtype for `/Contents` (`'Text'`),
 `'Text /T'` (title), `'… /RC'` (rich text), `'Widget /TU'` (field tooltip), `'Widget /V'` / `'Widget /DV'`
 (field values), and `'… /AP'` for text drawn by the appearance stream — what pdf.js extracts for widgets and
 FreeText, plus the text ops between `beginAnnotation`/`endAnnotation` in the page's operator list, so a

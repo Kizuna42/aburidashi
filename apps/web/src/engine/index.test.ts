@@ -1,7 +1,6 @@
 import type { PartialScan, Settings } from '@aburidashi/core';
 import { DEFAULT_SETTINGS } from '@aburidashi/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { sha256Hex } from './hash';
 import { detectKind, MAX_FILE_BYTES, type ScanError, scanFile } from './index';
 
 /** Engine stand-ins: these tests cover dispatch, decoding, progress and errors, not the detectors. */
@@ -306,13 +305,5 @@ describe('scanFile', () => {
       { ...opts, signal: controller.signal },
     );
     expect((await failure(aborted)).code).toBe('aborted');
-  });
-});
-
-describe('sha256Hex', () => {
-  it('hashes exactly the bytes of the view', async () => {
-    const abc = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
-    expect(await sha256Hex(enc('abc'))).toBe(abc);
-    expect(await sha256Hex(new Uint8Array([9, 9, ...enc('abc'), 9]).subarray(2, 5))).toBe(abc);
   });
 });

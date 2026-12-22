@@ -12,7 +12,7 @@ const counts = (c: Partial<ScanResult['summary']['counts']> = {}) => ({
 const result = (coverage: CoverageEntry[], c = counts()) =>
   ({ coverage, summary: { counts: c } }) as unknown as Pick<ScanResult, 'summary' | 'coverage'>;
 
-/** The engine's detail for a PDF one page longer than the render limit (apps/web/src/engine/pdf.ts). */
+/** The engine's detail for a PDF one page longer than the render limit (packages/core/src/pdf/engine.ts). */
 const LIMIT = DEFAULT_SETTINGS.maxPerceptionPages;
 const partialPdf: CoverageEntry[] = [
   { check: 'pdf-perception', status: 'partial', detail: `pages 1-${LIMIT} of ${LIMIT + 31}` },
