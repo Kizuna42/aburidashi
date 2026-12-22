@@ -13,7 +13,6 @@ export function nodeHost(overrides: Partial<PdfHost> = {}): PdfHost {
     pdfjs: pdfjs as unknown as PdfHost['pdfjs'],
     assets: {
       cMapUrl: dir('cmaps'),
-      iccUrl: dir('iccs'),
       standardFontDataUrl: dir('standard_fonts'),
       wasmUrl: dir('wasm'),
     },

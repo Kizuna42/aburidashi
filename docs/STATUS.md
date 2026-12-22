@@ -7,7 +7,8 @@ Aburidashi の今の状態と、次にやることの正本です。作業を再
 - 公開先: https://aburidashi.kizuna42.workers.dev （Cloudflare Workers の静的アセット。Worker のコードはなし）
 - リポジトリ: https://github.com/Kizuna42/aburidashi （public、既定ブランチは `main`、ライセンスは MIT）
 - CI は PR と main への push で lint・型検査・単体テスト・ビルド・E2E を実行する。各 Action は SHA で固定し、配布物にソースマップが入っていないことも検査する。
-- テストは core の単体 1319 件、web の単体 124 件、Playwright の E2E 54 件。画像生成用 5 件は `SCREENSHOTS=1` のときだけ実行する。本番で同梱サンプルだけを確かめるには `pnpm --filter @aburidashi/web e2e:live e2e/samples.spec.ts e2e/i18n.spec.ts` を使う。
+- テストは core の単体 1339 件、`packages/aburidashi` の単体 155 件、web の単体 124 件、Playwright の E2E 54 件。画像生成用 5 件は `SCREENSHOTS=1` のときだけ実行する。本番で同梱サンプルだけを確かめるには `pnpm --filter @aburidashi/web e2e:live e2e/samples.spec.ts e2e/i18n.spec.ts` を使う。
+- `packages/aburidashi` に npm 用のライブラリと CLI がある（設計は [DESIGN.md](DESIGN.md) の 9 章）。npm には未公開で、配布の CI と README への記載はまだない。
 - 検査範囲の詳細を日本語の画面と Markdown で読める。JSON の値は従来どおり。大量の印を含む原文と抽出した全文は区間ごとに表示し、同じ重要度の検出が 200 件を超える場合は 50 件ずつ切り替えられる。件数・全文コピー・書き出しは全件分。
 - 収益化はまだしていない（[PRODUCT.md](PRODUCT.md) の段階 0）。
 - アイデア選定で比べた他の案は、Git で追跡しない `docs/local/idea-selection.md` にある（この Mac の中だけ）。

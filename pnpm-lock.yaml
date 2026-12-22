@@ -229,6 +229,31 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.16))
 
+  packages/aburidashi:
+    dependencies:
+      '@napi-rs/canvas':
+        specifier: 1.2.1
+        version: 1.2.1
+      '@xmldom/xmldom':
+        specifier: 0.9.12
+        version: 0.9.12
+      jszip:
+        specifier: 3.10.2
+        version: 3.10.2
+      pdfjs-dist:
+        specifier: 6.5.438
+        version: 6.5.438
+    devDependencies:
+      '@aburidashi/core':
+        specifier: workspace:*
+        version: link:../core
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.16))
+
   packages/core:
     dependencies:
       '@xmldom/xmldom':

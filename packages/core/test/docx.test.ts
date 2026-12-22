@@ -1126,6 +1126,27 @@ describe('scanDocx: hostile input', () => {
     expect(await timed({ body: p(r('Body')), raw }, 20_000)).toBeLessThan(8000);
   });
 
+  it('keeps every metadata value when there are more than one call takes arguments', {
+    timeout: 120_000,
+  }, async () => {
+    const values = '<a>x</a>'.repeat(200_000);
+    const raw = { 'customXml/item1.xml': `<r>${values}<a>${INJECTION}</a></r>` };
+    const res = await scan({ body: p(r('Body')), raw });
+    expect(res.findings.map((f) => f.text)).toEqual([INJECTION]);
+    expect(res.coverage.find((c) => c.check === 'docx-metadata')?.detail).toBe('200001 fields');
+  });
+
+  it.each([
+    ['directly in it', '', ''],
+    ['in a customXml wrapper', '<w:customXml>', '</w:customXml>'],
+    ['in a content control', '<w:sdt><w:sdtContent>', '</w:sdtContent></w:sdt>'],
+  ])('reads a table with 200,000 rows %s', { timeout: 120_000 }, async (_, open, close) => {
+    const row = `<w:tr><w:tc>${p(r('secret', VANISH))}</w:tc></w:tr>`;
+    const rows = `${'<w:tr/>'.repeat(200_000)}${row}`;
+    const res = await scan({ body: `<w:tbl>${open}${rows}${close}</w:tbl>` });
+    expect(res.findings.map((f) => f.text)).toEqual(['secret']);
+  });
+
   it('compares white text with 12,000 shapes behind it', { timeout: 60_000 }, async () => {
     const shape =
       '<w:r><w:drawing><wp:anchor behindDoc="1"><wps:wsp><wps:spPr><a:solidFill><a:srgbClr val="FEFEFE"/></a:solidFill></wps:spPr></wps:wsp></wp:anchor></w:drawing></w:r>';

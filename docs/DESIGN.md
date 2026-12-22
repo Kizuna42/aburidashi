@@ -38,7 +38,8 @@ without updating this document.**
    the evidence it masks completely every string that may be a name from the document: the `value` of a
    `w:comment`, a `style` other than `docDefaults`, a `covered-by` selector, and a `source` `field` that is not a
    fixed name of the format. Measurements stay. The part names listed in DOCX coverage details are masked too.
-   The file name and `location` (`part`, `selector`) are not redacted.
+   The file name and `location` (`part`, `selector`) are not redacted. `core.redactReport(report)` does the same to a
+   finished report, for a caller that needs the full text first.
    `core.visibleLine(text)` renders untrusted text as one line, with line breaks, terminal escapes, bidi controls
    and invisible characters shown as `⟦U+XXXX⟧`; markup is not escaped.
 8. JA/EN UI; pages `/`, `/about`, `/coverage`.
@@ -62,6 +63,9 @@ packages/core (pure TS, no DOM; runs in browser, Worker and Node)
  ├─ pdf/      ink.ts, oplist.ts, classify.ts, meta.ts; engine.ts: render A/B, text content, op list
  ├─ scan-file.ts  createScanFile(): size limit → kind → hash → engine → finalizeScan()
  ├─ scan.ts   finalizeScan/summarize            └─ report.ts ReportV1 + Markdown
+packages/aburidashi (Node; the published library and CLI, §9)
+ ├─ src/scan.ts   scan(): one reused child process, timeout, abort   ├─ src/child.ts      runs core in that process (guard.ts ends it)
+ ├─ src/cli.ts    args, files, since, verdict, output                └─ src/node-host.ts  pdf.js + @napi-rs/canvas
 tools/fixtures  deterministic sample generator (pdf-lib + subset-font + JSZip) → apps/web/public/samples
 ```
 
@@ -71,8 +75,8 @@ tools/fixtures  deterministic sample generator (pdf-lib + subset-font + JSZip) �
   that cannot compute styles omits it, and HTML then fails with `ScanError` `'unsupported'`.
 - `createPdfScanner(host)` (`@aburidashi/core/pdf-engine`) takes a `PdfHost`: the pdf.js module (core imports only
   its types), the asset URLs, a canvas factory and, for a UI, page-image encoding. Without `encodePage`,
-  `humanImage` is `''` and `textlessImage` is absent. `trustHostFonts` is explained in §2.1. A host that should agree with the web app on CMYK colours
-  must pass `iccUrl` too.
+  `humanImage` is `''` and `textlessImage` is absent. `trustHostFonts` is explained in §2.1.
+  `iccUrl` only has an effect in a browser (§9.1).
 - The root entry `@aburidashi/core` does not re-export these two, so the web entry chunk stays small.
   `@aburidashi/core/limits` holds the size limit and imports nothing.
 
@@ -121,6 +125,12 @@ résumé or paper to push a payload past it costs pages a reader notices):
 Spike results (scale 2, Chromium 160): visible 0.29, white-on-white 0.00, white-on-dark band 0.30 (correctly
 visible), covered-by-white-rect 0.00, Tr3 0.00, alpha 0 0.00, #FAFAFA 0.00 (maxDelta 5), 1pt text 0.34 (caught
 by size rule), JP 5pt ruby 0.31 (correctly visible), JP white 0.00. Render A+B ≈ 46 ms/page.
+
+**Where a text op is.** Browsers measure the glyphs they draw, so `recordedBBoxes` has the box of each text op. In Node
+pdf.js draws glyphs as paths (`disableFontFace`) and does not measure them: it records the whole page, or the clip. That
+would make every op that matches no text item look as if it ran off the page, right-to-left text for example. For such
+fonts `walkTextOps` follows the text position from the operators (`TextPlacement`) and the engine uses that box, clamped
+to the page. An op with an empty recorded box still counts as not painted.
 
 Rules that do not trust the render (they apply with or without perception):
 
@@ -587,8 +597,74 @@ interface SampleEntry {
 - Scan time must grow about linearly with the input. Each path that once grew with its square has a test with a large
   hostile input and a limit on CPU time (`test/cpu.ts`), not wall time. Causes to avoid: a regular expression that
   looks for a `>` or a closing marker from every start, and slicing a string while it is still being built.
+- Lists that grow with the input are joined with `append()` (`append.ts`), not `push(...items)`: more than about 100,000
+  arguments overflow the stack, and the scan then fails without any finding.
 - `pnpm e2e` — Playwright (Chromium) against `vite preview` with CSP: each sample's expectations from
   `manifest.json`, X-ray boxes present, zero external requests, screenshots.
 - Chromium and npm need to run **outside** the agent sandbox on this machine (mach-port / TLS-proxy limits).
+- `packages/aburidashi` builds its bundle before its tests, because the scanner is a child process that needs built files.
+  `test/pdfjs-contract.test.ts` checks the undocumented parts of pdf.js that the engine relies on (`recordedBBoxes`,
+  `missingFile`); `test/consumer` type-checks the package by name under `nodenext` and `bundler` resolution.
 - The PDF engine is tested in Node too (`test/pdf-engine.test.ts`), with pdf.js' legacy build and `@napi-rs/canvas` as
   development dependencies of core.
+
+## 9. The `aburidashi` package
+
+One npm package with a library and a CLI. `@aburidashi/core` stays private and is bundled into it; pdf.js,
+`@napi-rs/canvas`, JSZip and xmldom are exact-pinned dependencies. The public contract is `packages/aburidashi/index.d.ts`,
+the exit codes, the options and the two JSON schemas (`aburidashi.report/v1`, `aburidashi.run/v1`). There is no config
+file: a pull request could edit it.
+
+### 9.1 `scan(input, options)`
+
+- Formats: PDF, DOCX, Markdown and text. HTML is `unsupported`. Up to 1,000 PDF pages are rendered instead of 100.
+- The work runs in one forked child process, one file at a time, so a hang or a native crash ends the child only. A
+  timeout or an abort kills it (SIGKILL) and the next scan forks a new one. A child that died while idle is replaced and
+  the file is sent again; a child that dies during a scan is `crashed`. An idle child does not keep the caller alive.
+- The child must not outlive its parent, and a parser in synchronous code does not notice that the parent has gone. So the
+  parent kills it when it exits, the CLI also on SIGTERM, SIGINT and SIGHUP, and a thread in the child (`guard.ts`)
+  ends the child within a second when the parent was killed, or two seconds after the time limit when the parent is too
+  busy to act on it.
+- `ScanError` codes: those of core plus `timeout` and `crashed`. If canvas cannot load, a PDF is `parse-failed`; there is
+  no scan without rendering.
+- `trustHostFonts` is `false` (§2.1). CMYK colours, and colours with an ICC profile in the PDF, differ slightly
+  from the web app: pdf.js applies ICC profiles only when it fetches its files itself (`useWorkerFetch`), which needs a
+  browser. Pure cyan is `[0, 185, 242]` in Node and `[0, 173, 239]` with the profile. A contrast close to a threshold
+  can therefore be rated differently. A comparison of the two hosts should include a CMYK page.
+
+### 9.2 CLI
+
+| Exit | Meaning (precedence 2, 1, 3, 0)                                                                     |
+| ---- | --------------------------------------------------------------------------------------------------- |
+| 0    | no counted finding at `--fail-on` (default `high`), and every gap is absent or accepted             |
+| 1    | a counted finding at or above `--fail-on`; `never` disables only this code                          |
+| 2    | wrong usage, a bad ref, a missing path, no supported file (without `--since`), or an internal error |
+| 3    | a selected file failed, or has a `partial` or `skipped` check that `--accept` does not name         |
+
+- A named file is always selected and judged by its content, so HTML fails with 3. In a directory, or with `--since`, the
+  name decides, and other files are only counted (`Not scanned:`). A walk is sorted, includes dotfiles and skips `.git`,
+  `node_modules` and symbolic links. A Git LFS pointer fails.
+- `--since <ref>` scans the files that `git diff` lists between the commit and the working tree (tracked files only). A
+  finding is _introduced_ when the earlier version has no finding with the same technique and the same text
+  (`decoded ?? text`, white space folded), matched one to one, or only a less severe one. Renames use the old path. If the
+  earlier version cannot be scanned, all findings count and the output says so. Redaction happens after the comparison.
+- `info` findings are only counted, unless `--since` or `--fail-on info` is given.
+- **Untrusted text in output.** File names, excerpts, details and messages go through `safe()`: `visibleLine()`, and
+  `##[` is broken up, because GitHub's runner obeys that command syntax anywhere in a line. No line starts with untrusted
+  text. `github` adds workflow commands with GitHub's percent-escaping. JSON keeps the exact values and escapes the same
+  characters as `\uXXXX`.
+
+```ts
+interface Run {
+  schema: 'aburidashi.run/v1';
+  version: string;
+  options: { failOn: string; accept: string[]; exclude: string[]; since?: string };
+  verdict: 'findings' | 'incomplete' | 'below-threshold';
+  exitCode: 0 | 1 | 3;
+  files: (
+    | { path: string; status: 'scanned'; report: ReportV1; introduced?: string[] } // finding ids
+    | { path: string; status: 'failed'; error: { code: string; message: string } } // ScanError code or 'unreadable'
+  )[];
+  notScanned: { extension: string; count: number }[];
+}
+```

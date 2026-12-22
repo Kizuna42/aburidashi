@@ -1,3 +1,4 @@
+import { append } from '../append';
 import { makeIdFactory } from '../ids';
 import { matchPhrases } from '../phrases';
 import { rate } from '../severity';
@@ -74,7 +75,7 @@ export function scanTextLike(text: string, syntax: 'plain' | 'markdown'): Partia
     const start = f.location.offset ?? 0;
     const end = start + (f.location.length ?? 0);
     marks.push({ start, end, findingIds: [f.id], kind: 'invisible-chars' });
-    hidden.push(...unicodeHiddenRanges(text, f, start, end));
+    append(hidden, unicodeHiddenRanges(text, f, start, end));
   }
   for (const f of mdFindings) {
     const start = f.location.offset ?? 0;

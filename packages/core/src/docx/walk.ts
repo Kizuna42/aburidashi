@@ -1,3 +1,4 @@
+import { append } from '../append';
 import { matchPhrases } from '../phrases';
 import type { Evidence, Hiddenness } from '../types';
 import { blend, contrastRatio, NAMED_COLORS, parseHex, type Rgb, toHex, WHITE } from './color';
@@ -187,11 +188,6 @@ function alternate(
   return { shown, extra };
 }
 
-/** push(...items) without the argument limit. */
-function append<T>(out: T[], items: readonly T[]): void {
-  for (const item of items) out.push(item);
-}
-
 export function newContext(env: WalkEnv): Ctx {
   return { env, layers: [], forcedVanish: false };
 }
@@ -372,7 +368,9 @@ function ruby(el: Element, pctx: ParaCtx, runs: RunText[], deferred: Para[]): vo
   const reading: RunText[] = [];
   inline(rt, pctx, reading, deferred);
   if (reading.length === 0) return;
-  runs.push({ text: '（' }, ...reading, { text: '）' });
+  runs.push({ text: '（' });
+  append(runs, reading);
+  runs.push({ text: '）' });
 }
 
 /** Text boxes inside drawings / VML: their paragraphs follow the anchoring paragraph. */
@@ -705,8 +703,8 @@ function collect(parent: Element, local: string): Element[] {
     if (isEl(c, 'w', local)) out.push(c);
     else if (isEl(c, 'w', 'sdt')) {
       const content = child(c, 'w', 'sdtContent');
-      if (content) out.push(...collect(content, local));
-    } else if (isEl(c, 'w', 'customXml')) out.push(...collect(c, local));
+      if (content) append(out, collect(content, local));
+    } else if (isEl(c, 'w', 'customXml')) append(out, collect(c, local));
   }
   return out;
 }
@@ -728,9 +726,9 @@ function table(tbl: Element, ctx: Ctx, out: Para[]): void {
     });
   });
   const grid = child(tbl, 'w', 'tblGrid');
-  const cols = Math.max(
+  const cols = rows.reduce(
+    (max, cells) => Math.max(max, cells.at(-1)?.c1 ?? 0),
     grid ? childrenNamed(grid, 'w', 'gridCol').length : 0,
-    ...rows.map((cells) => cells.at(-1)?.c1 ?? 0),
   );
   rows.forEach((cells, r) => {
     for (const { tc, c0, c1 } of cells) {

@@ -72,17 +72,32 @@ function isIncomplete(c: { status: string }): boolean {
 }
 
 /**
- * ScanResult → ReportV1. redact: replace finding text and decoded text after the first 12 chars, and names from
- * the document in evidence and coverage details completely, with '█' of the same length.
+ * Replaces finding text and decoded text after the first 12 chars, and names from the document in evidence and
+ * coverage details completely, with '█' of the same length. For callers that need the full report first.
  */
+export function redactReport(report: ReportV1): ReportV1 {
+  return {
+    ...report,
+    findings: report.findings.map((f) => ({
+      ...f,
+      text: redactText(f.text),
+      ...(f.decoded === undefined ? {} : { decoded: redactText(f.decoded) }),
+      ...(f.evidence === undefined ? {} : { evidence: f.evidence.map(redactEvidence) }),
+    })),
+    coverage: report.coverage.map((c) =>
+      c.detail === undefined ? c : { ...c, detail: redactCoverageDetail(c.detail) },
+    ),
+  };
+}
+
+/** ScanResult → ReportV1. redact: as redactReport(). */
 export function toReportV1(
   result: ScanResult,
   opts: { redact: boolean; generatedAt: string; lang: Lang },
 ): ReportV1 {
-  const conceal = opts.redact ? redactText : (text: string) => text;
   const { name, size, kind, sha256 } = result.file;
   const incompleteChecks = result.coverage.filter(isIncomplete).map((c) => c.check);
-  return {
+  const report: ReportV1 = {
     schema: 'aburidashi.report/v1',
     engine: result.engine,
     generatedAt: opts.generatedAt,
@@ -101,24 +116,21 @@ export function toReportV1(
       hiddenness: f.hiddenness,
       score: f.score,
       location: copyLocation(f.location),
-      text: conceal(f.text),
-      ...(f.decoded === undefined ? {} : { decoded: conceal(f.decoded) }),
+      text: f.text,
+      ...(f.decoded === undefined ? {} : { decoded: f.decoded }),
       phraseCategories: [...new Set(f.phraseHits.map((h) => h.category))],
       phraseRules: [...new Set(f.phraseHits.map((h) => h.ruleId))],
       notes: [...f.notes],
-      evidence: f.evidence.map((e) =>
-        opts.redact ? redactEvidence(e) : { method: e.method, metrics: { ...e.metrics } },
-      ),
+      evidence: f.evidence.map((e) => ({ method: e.method, metrics: { ...e.metrics } })),
     })),
     coverage: result.coverage.map((c) => ({
       check: c.check,
       status: c.status,
-      ...(c.detail === undefined
-        ? {}
-        : { detail: opts.redact ? redactCoverageDetail(c.detail) : c.detail }),
+      ...(c.detail === undefined ? {} : { detail: c.detail }),
     })),
     disclaimer: DISCLAIMER[opts.lang],
   };
+  return opts.redact ? redactReport(report) : report;
 }
 
 interface Strings {

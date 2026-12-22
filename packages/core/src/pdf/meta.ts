@@ -1,3 +1,4 @@
+import { append } from '../append';
 import { matchPhrases } from '../phrases';
 import { rate } from '../severity';
 import type { Finding, Location, Technique } from '../types';
@@ -217,7 +218,7 @@ export function scanPdfMetadata(input: PdfMetadataInput, idFactory: () => string
       phraseHits,
       notes: rating.notes,
     });
-    findings.push(...invisible);
+    append(findings, invisible);
   }
   return findings;
 }

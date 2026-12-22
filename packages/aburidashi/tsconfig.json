@@ -1,0 +1,8 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": ["src", "test", "index.d.ts", "vitest.config.ts"],
+  "exclude": ["test/consumer"]
+}

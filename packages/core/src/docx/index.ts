@@ -1,3 +1,4 @@
+import { append } from '../append';
 import { makeIdFactory } from '../ids';
 import { matchPhrases } from '../phrases';
 import { rate } from '../severity';
@@ -613,11 +614,11 @@ async function scanMetadata(
   load: (path: string | undefined) => Promise<Document | null>,
 ): Promise<number> {
   const fields: MetaField[] = [];
-  if (parts.core) fields.push(...coreFields(await load(parts.core), parts.core));
-  if (parts.app) fields.push(...appFields(await load(parts.app), parts.app));
-  if (parts.custom) fields.push(...customFields(await load(parts.custom), parts.custom));
-  if (parts.settings) fields.push(...docVarFields(await load(parts.settings), parts.settings));
-  for (const part of parts.customXml) fields.push(...customXmlFields(await load(part), part));
+  if (parts.core) append(fields, coreFields(await load(parts.core), parts.core));
+  if (parts.app) append(fields, appFields(await load(parts.app), parts.app));
+  if (parts.custom) append(fields, customFields(await load(parts.custom), parts.custom));
+  if (parts.settings) append(fields, docVarFields(await load(parts.settings), parts.settings));
+  for (const part of parts.customXml) append(fields, customXmlFields(await load(part), part));
   const probeId = (): string => 'probe';
   const flagged = fields.filter(
     (f) =>

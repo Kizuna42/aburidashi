@@ -29,6 +29,29 @@ export interface PdfOpsCodes {
   endAnnotation?: number;
   /** Tz (horizontal scaling); without it TextOp.hScale is never set. */
   setHScale?: number;
+  /** The operators that move the text position; all are needed for TextPlacement. */
+  moveText?: number;
+  setLeading?: number;
+  setLeadingMoveText?: number;
+  nextLine?: number;
+  setCharSpacing?: number;
+  setWordSpacing?: number;
+  setTextRise?: number;
+}
+
+/** What the walk needs of a loaded font to follow the text position. */
+export interface TextFontMetrics {
+  /** Font units to text space: fontMatrix[0], usually 0.001. */
+  unit: number;
+  vertical: boolean;
+}
+
+/** Where the operators put a text op, whether or not it was painted or measured. */
+export interface TextPlacement {
+  /** pdf.js name of the font (page.commonObjs). */
+  font: string;
+  /** Corners of the run in the page's default user space (points, y grows upward, not clipped). */
+  corners: [number, number][];
 }
 
 /** One text-showing operator with the graphics state it ran under. */

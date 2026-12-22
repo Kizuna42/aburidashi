@@ -2,12 +2,13 @@
 
 /**
  * Fonts and images every page can use: F1 Helvetica (a standard font, whose outlines ship with pdf.js), F2 a
- * TrueType font that is not in the file, Im a grey picture, Broken a JPEG that cannot be decoded. The tiling patterns:
+ * TrueType font that is not in the file, F3 Helvetica whose lower-case letters read as Hebrew ones, Im a grey
+ * picture, Broken a JPEG that cannot be decoded. The tiling patterns:
  * Scan draws Im over the whole page, Logos a small one every 100 pt, Lines only strokes, Nested fills with Scan, and
  * Far draws Im over the page with a cell and steps far larger than the page.
  */
 const RESOURCES =
-  '/Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << /Im 5 0 R /Broken 6 0 R >> /Pattern << /Scan 7 0 R /Logos 8 0 R /Lines 9 0 R /Nested 10 0 R /Far 11 0 R /Dense 12 0 R >> >>';
+  '/Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 13 0 R >> /XObject << /Im 5 0 R /Broken 6 0 R >> /Pattern << /Scan 7 0 R /Logos 8 0 R /Lines 9 0 R /Nested 10 0 R /Far 11 0 R /Dense 12 0 R >> >>';
 
 function stream(body: string, dict = ''): string {
   return `<< ${dict} /Length ${body.length} >>\nstream\n${body}\nendstream`;
@@ -30,7 +31,7 @@ const DENSE = Array.from(
 
 /** One page of 400 x 400 pt per content stream. */
 export function pdf(...pages: string[]): Uint8Array {
-  const first = 13;
+  const first = 15;
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',
     `<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((_, i) => `${first + 2 * i} 0 R`).join(' ')}] >>`,
@@ -50,6 +51,12 @@ export function pdf(...pages: string[]): Uint8Array {
     tile(400, 400, '/Pattern cs /Scan scn 0 0 400 400 re f', '/Pattern << /Scan 7 0 R >>'),
     tile(90000, 90000, 'q 400 0 0 400 0 0 cm /Im Do Q'),
     tile(100, 12.5, DENSE),
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 14 0 R >>',
+    stream(
+      '/CIDInit /ProcSet findresource begin begincmap /CMapName /Hebrew def /CMapType 2 def ' +
+        '1 begincodespacerange <00> <FF> endcodespacerange ' +
+        '2 beginbfrange <20> <20> <0020> <61> <7A> <05D0> endbfrange endcmap end',
+    ),
     ...pages.flatMap((content, i) => [
       `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 400] ${RESOURCES} /Contents ${first + 2 * i + 1} 0 R >>`,
       stream(content),

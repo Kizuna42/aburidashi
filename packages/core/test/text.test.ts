@@ -433,6 +433,16 @@ describe('scanTextLike: hostile input', () => {
     expect(ms).toBeLessThan(6000);
   });
 
+  it('keeps a bidi finding with more controls than one call takes arguments', {
+    timeout: 30_000,
+  }, () => {
+    const n = 200_000;
+    const scan = scanTextLike(`a${cp(0x202e).repeat(n)}bc${cp(0x202c).repeat(n)}d`, 'plain');
+    expect(scan.findings.map((f) => f.technique)).toEqual(['bidi-control']);
+    const hidden = scan.aiText.filter((s) => s.hidden).map((s) => s.text.length);
+    expect(hidden).toEqual([n, n]);
+  });
+
   it('gives every run on one very long line its column', { timeout: 30_000 }, () => {
     const scan = scanTextLike(`ab${ZWSP}c`.repeat(20_000), 'plain');
     expect(scan.findings).toHaveLength(20_000);

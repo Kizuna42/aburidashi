@@ -9,6 +9,7 @@ Read `docs/DESIGN.md` first; it is the contract. Types: `packages/core/src/types
 
 - install: `pnpm install` (network; in the Claude sandbox npm fails TLS — run outside the sandbox)
 - unit tests: `pnpm --filter @aburidashi/core test` (Vitest, Node)
+- library and CLI: `packages/aburidashi`; its tests build the bundle first (`pnpm --filter aburidashi test`)
 - typecheck: `pnpm typecheck` (TypeScript 7 `tsc`)
 - lint/format: `pnpm lint` / `pnpm format` (Biome)
 - samples: `pnpm fixtures` (regenerates `apps/web/public/samples`; deterministic, commit the output)
