@@ -1,3 +1,4 @@
+import { append } from '../append';
 import { replaceTags } from '../markup';
 import { type HidingReason, hidingReasons, matchOpenTag, VOID_ELEMENTS } from './inline-html';
 
@@ -741,6 +742,6 @@ export function findMarkdownAttributes(text: string): MdAttribute[] {
       add((a[1] ?? '').toLowerCase(), at, value);
     }
   }
-  out.push(...info);
+  append(out, info);
   return out.sort((a, b) => a.start - b.start);
 }

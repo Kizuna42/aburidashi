@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { optionalContentKey, type PdfOpsCodes, walkTextOps } from '../src/pdf';
 import { walkImageRects } from '../src/pdf/oplist';
+import type { TextPlacement } from '../src/pdf/types';
 import type { Rect } from '../src/types';
 
 const OPS = {
@@ -27,6 +28,13 @@ const OPS = {
   beginAnnotation: 80,
   endAnnotation: 81,
   setHScale: 35,
+  moveText: 40,
+  setLeading: 36,
+  setLeadingMoveText: 41,
+  nextLine: 43,
+  setCharSpacing: 33,
+  setWordSpacing: 34,
+  setTextRise: 39,
 } satisfies Required<PdfOpsCodes>;
 
 /** pdf.js-shaped glyph list: objects with .unicode, numbers for TJ spacing. */
@@ -348,5 +356,103 @@ describe('walkImageRects', () => {
       { x: 100, y: 560, w: 40, h: 40 },
       { x: 9, y: 782, w: 9, h: 9 },
     ]);
+  });
+});
+
+describe('walkTextOps: where text is', () => {
+  /** Two glyphs of 500 and 250 units, the second a space. */
+  const run = [
+    { unicode: 'a', width: 500 },
+    { unicode: ' ', width: 250, isSpace: true },
+  ];
+  const text: Op = [OPS.showText, [run]];
+
+  /** [x0, y0, x1, y1] of every text op in user space. */
+  function boxes(list: Op[], vertical = false): number[][] {
+    const out: number[][] = [];
+    const rectFor = (_: number, p?: TextPlacement): null => {
+      const xs = p?.corners.map(([x]) => x) ?? [];
+      const ys = p?.corners.map(([, y]) => y) ?? [];
+      out.push(
+        [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)].map(
+          (v) => Math.round(v * 100) / 100,
+        ),
+      );
+      return null;
+    };
+    walkTextOps(
+      list.map(([fn]) => fn),
+      list.map(([, args]) => args),
+      OPS,
+      rectFor,
+      () => ({ unit: 0.001, vertical }),
+    );
+    return out;
+  }
+  const font: Op = [OPS.setFont, ['F1', 20]];
+
+  it('follows moves, leading and the text shown before', () => {
+    expect(
+      boxes([
+        [OPS.beginText, null],
+        font,
+        [OPS.moveText, [100, 500]],
+        text,
+        text,
+        [OPS.setLeadingMoveText, [10, -30]],
+        text,
+        [OPS.nextLine, null],
+        text,
+        [OPS.setLeading, [50]],
+        [OPS.nextLine, null],
+        text,
+        [OPS.beginText, null],
+        text,
+      ]),
+    ).toEqual([
+      [100, 495, 115, 517],
+      [115, 495, 130, 517],
+      [110, 465, 125, 487],
+      [110, 435, 125, 457],
+      [110, 385, 125, 407],
+      [0, -5, 15, 17],
+    ]);
+  });
+
+  it('applies spacing, kerning, scale and rise, and a matrix that also resets the position', () => {
+    expect(
+      boxes([
+        font,
+        [OPS.setCharSpacing, [1]],
+        [OPS.setWordSpacing, [3]],
+        [OPS.setHScale, [50]],
+        [OPS.setTextRise, [5]],
+        [OPS.showText, [[run[0], -1000, run[1]]]],
+        [OPS.transform, [2, 0, 0, 2, 0, 0]],
+        [OPS.setTextMatrix, [0, 1, -1, 0, 50, 60]],
+        [OPS.setHScale, [100]],
+        [OPS.setTextRise, [0]],
+        text,
+      ]),
+    ).toEqual([
+      // (10 + 1 + 20 + 5 + 1 + 3) / 2
+      [0, 0, 20, 22],
+      [66, 120, 110, 160],
+    ]);
+  });
+
+  it('runs down the page in a vertical font', () => {
+    const glyph = { unicode: '縦', width: 1000, vmetric: [-1000, 500, 880] };
+    const shown: Op = [OPS.showText, [[glyph, glyph]]];
+    expect(boxes([font, [OPS.moveText, [100, 500]], shown, shown], true)).toEqual([
+      [89, 460, 111, 500],
+      [89, 420, 111, 460],
+    ]);
+  });
+
+  it('gives no place without font metrics', () => {
+    const rectFor = vi.fn(() => null);
+    walkTextOps([OPS.showText], [[run]], OPS, rectFor);
+    expect(rectFor).toHaveBeenCalledWith(0, undefined);
   });
 });

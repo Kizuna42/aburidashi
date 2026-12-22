@@ -1,7 +1,7 @@
 import type { Rect } from '../types';
 import { IDENTITY, type Matrix, multiply, toMatrix, transformBox } from './matrix';
 import { coversArea, type TilingBudget, tiledPictures } from './tiling';
-import type { PdfOpsCodes, TextOp } from './types';
+import type { PdfOpsCodes, TextFontMetrics, TextOp, TextPlacement } from './types';
 
 interface GraphicsState {
   fill: string | null;
@@ -12,6 +12,16 @@ interface GraphicsState {
   ctm: Matrix;
   tm: Matrix;
   hScale: number;
+  font: string;
+  leading: number;
+  charSpacing: number;
+  wordSpacing: number;
+  rise: number;
+  /** Text position and start of the line, in the space of tm. */
+  x: number;
+  y: number;
+  lineX: number;
+  lineY: number;
   blendMode: string;
   softMask: boolean;
 }
@@ -38,6 +48,11 @@ function fillColor(args: readonly unknown[]): string | null {
   return null;
 }
 
+function numberAt(args: readonly unknown[], i: number): number {
+  const v = args[i];
+  return typeof v === 'number' && Number.isFinite(v) ? v : 0;
+}
+
 function glyphText(glyphs: unknown): string {
   if (!Array.isArray(glyphs)) return '';
   let s = '';
@@ -55,6 +70,56 @@ function glyphText(glyphs: unknown): string {
     }
   }
   return s;
+}
+
+function moveText(st: GraphicsState, x: number, y: number): void {
+  st.lineX += x;
+  st.lineY += y;
+  st.x = st.lineX;
+  st.y = st.lineY;
+}
+
+/** Advances the text position over the glyphs as pdf.js' canvas does, and returns the corners of the run. */
+function placeGlyphs(
+  st: GraphicsState,
+  glyphs: unknown,
+  { unit, vertical }: TextFontMetrics,
+): [number, number][] {
+  const { fontSize: size, charSpacing, wordSpacing, hScale } = st;
+  let advance = 0;
+  for (const g of Array.isArray(glyphs) ? glyphs : []) {
+    if (typeof g === 'number') advance -= (g / 1000) * size;
+    else if (g !== null && typeof g === 'object') {
+      const { width, vmetric, isSpace } = g as {
+        width?: unknown;
+        vmetric?: unknown;
+        isSpace?: unknown;
+      };
+      const w = vertical && Array.isArray(vmetric) ? vmetric[0] : width;
+      if (typeof w === 'number') advance += w * unit * size;
+      advance += charSpacing + (isSpace === true ? wordSpacing : 0);
+    }
+  }
+  const { x, y } = st;
+  const base = y + st.rise;
+  let box: [x0: number, x1: number, y0: number, y1: number];
+  if (vertical) {
+    st.y += advance;
+    box = [x - 0.55 * size, x + 0.55 * size, base, base + advance];
+  } else {
+    st.x += advance * hScale;
+    box = [x, st.x, base - 0.25 * size, base + 0.85 * size];
+  }
+  const [a, b, c, d, e, f] = multiply(st.tm, st.ctm);
+  const [x0, x1, y0, y1] = box;
+  return (
+    [
+      [x0, y0],
+      [x1, y0],
+      [x0, y1],
+      [x1, y1],
+    ] as const
+  ).map(([px, py]) => [a * px + c * py + e, b * px + d * py + f]);
 }
 
 /**
@@ -88,7 +153,9 @@ export function optionalContentKey(props: unknown): string | null {
  * returns every text-showing op with its fill colour ('#rrggbb' strings from setFillRGBColor), fill alpha (from
  * setGState entries ['ca', v]), render mode, font size (setFont args[1]) and text (glyph .unicode joined; numbers
  * in showSpacedText arrays are spacing, ignored; null glyphs = word space ' ').
- * rectFor(index) returns the recorded page-space bbox of an op or null (pdf.js recordedBBoxes).
+ * rectFor(index) returns the recorded page-space bbox of an op or null (pdf.js recordedBBoxes). When fonts and the
+ * codes that move the text position are given, it also gets the place that follows from the operators, for hosts
+ * where pdf.js does not measure text.
  *
  * The ExtGState blend mode ('BM') and soft mask ('SMask') and, when ops.setHScale is given, the horizontal
  * scaling (Tz) are recorded on each op when they differ from the defaults.
@@ -101,7 +168,8 @@ export function walkTextOps(
   fnArray: ArrayLike<number>,
   argsArray: ArrayLike<unknown>,
   ops: PdfOpsCodes,
-  rectFor: (index: number) => Rect | null,
+  rectFor: (index: number, placement?: TextPlacement) => Rect | null,
+  fonts?: (name: string) => TextFontMetrics | null,
 ): TextOp[] {
   const textOps = new Set([
     ops.showText,
@@ -119,6 +187,15 @@ export function walkTextOps(
     ctm: IDENTITY,
     tm: IDENTITY,
     hScale: 1,
+    font: '',
+    leading: 0,
+    charSpacing: 0,
+    wordSpacing: 0,
+    rise: 0,
+    x: 0,
+    y: 0,
+    lineX: 0,
+    lineY: 0,
     blendMode: NORMAL_BLEND,
     softMask: false,
   };
@@ -146,9 +223,28 @@ export function walkTextOps(
       if (m) st.ctm = multiply(m, st.ctm);
     } else if (fn === ops.beginText) {
       st.tm = IDENTITY;
+      st.x = st.y = st.lineX = st.lineY = 0;
     } else if (fn === ops.setTextMatrix) {
       const m = toMatrix(args.length >= 6 ? args : args[0]);
-      if (m) st.tm = m;
+      if (m) {
+        st.tm = m;
+        st.x = st.y = st.lineX = st.lineY = 0;
+      }
+    } else if (fn === ops.moveText) {
+      moveText(st, numberAt(args, 0), numberAt(args, 1));
+    } else if (fn === ops.setLeadingMoveText) {
+      st.leading = -numberAt(args, 1);
+      moveText(st, numberAt(args, 0), numberAt(args, 1));
+    } else if (fn === ops.nextLine) {
+      moveText(st, 0, -st.leading);
+    } else if (fn === ops.setLeading) {
+      st.leading = numberAt(args, 0);
+    } else if (fn === ops.setCharSpacing) {
+      st.charSpacing = numberAt(args, 0);
+    } else if (fn === ops.setWordSpacing) {
+      st.wordSpacing = numberAt(args, 0);
+    } else if (fn === ops.setTextRise) {
+      st.rise = numberAt(args, 0);
     } else if (fn === ops.setFillRGBColor) {
       st.fill = fillColor(args);
       st.transparentFill = false;
@@ -176,6 +272,7 @@ export function walkTextOps(
       if (typeof args[0] === 'number' && Number.isFinite(args[0])) st.hScale = args[0] / 100;
     } else if (fn === ops.setFont) {
       if (typeof args[1] === 'number') st.fontSize = args[1];
+      if (typeof args[0] === 'string') st.font = args[0];
     } else if (fn === ops.beginMarkedContentProps) {
       marked.push(args[0] === 'OC' ? optionalContentKey(args[1]) : null);
     } else if (fn === ops.beginMarkedContent) {
@@ -188,6 +285,10 @@ export function walkTextOps(
       annotationDepth = Math.max(0, annotationDepth - 1);
     } else if (fn !== undefined && textOps.has(fn) && annotationDepth === 0) {
       const trm = multiply(st.tm, st.ctm);
+      const metrics = fonts?.(st.font);
+      const placement = metrics
+        ? { font: st.font, corners: placeGlyphs(st, args[0], metrics) }
+        : undefined;
       const op: TextOp = {
         index: i,
         text: glyphText(args[0]),
@@ -195,7 +296,7 @@ export function walkTextOps(
         alpha: st.transparentFill ? 0 : st.alpha,
         renderMode: st.renderMode,
         fontSizePt: Math.abs(st.fontSize) * Math.hypot(trm[2], trm[3]),
-        rect: rectFor(i),
+        rect: rectFor(i, placement),
       };
       if (st.hScale !== 1) op.hScale = st.hScale;
       if (st.blendMode !== NORMAL_BLEND) op.blendMode = st.blendMode;

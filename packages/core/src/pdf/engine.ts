@@ -1,5 +1,6 @@
 import type { PageViewport, PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import type { TextContent, TextItem } from 'pdfjs-dist/types/src/display/api';
+import { append } from '../append';
 import { makeIdFactory } from '../ids';
 import type { EngineOptions, Engines } from '../scan-file';
 import type {
@@ -29,7 +30,14 @@ import { measureInk } from './ink';
 import { scanPdfMetadata } from './meta';
 import { optionalContentKey, walkImageRects, walkTextOps } from './oplist';
 import { tilingBudget } from './tiling';
-import type { PdfAnnotationText, PdfAttachmentText, PdfOpsCodes, PdfTextItem } from './types';
+import type {
+  PdfAnnotationText,
+  PdfAttachmentText,
+  PdfOpsCodes,
+  PdfTextItem,
+  TextFontMetrics,
+  TextPlacement,
+} from './types';
 
 /** Device pixels per point for pages past maxPerceptionPages (display only). */
 const DISPLAY_SCALE = 1.25;
@@ -61,8 +69,8 @@ export interface Surface {
 export interface PdfHost {
   pdfjs: typeof import('pdfjs-dist');
   /**
-   * Where pdf.js loads its data files from, with a trailing slash. iccUrl is the CMYK profile; without it
-   * pdf.js converts DeviceCMYK itself, so hosts that should agree on colours must pass the same set.
+   * Where pdf.js loads its data files from, with a trailing slash. iccUrl is the CMYK profile. Only a browser
+   * uses it: in Node pdf.js ignores all ICC profiles and converts CMYK by a formula of its own.
    */
   assets: { cMapUrl: string; standardFontDataUrl: string; wasmUrl: string; iccUrl?: string };
   createSurface(w: number, h: number): Surface;
@@ -125,6 +133,13 @@ function opTable(pdfjs: PdfHost['pdfjs']): OpTable {
     beginAnnotation: opCode('beginAnnotation'),
     endAnnotation: opCode('endAnnotation'),
     setHScale: opCode('setHScale'),
+    moveText: opCode('moveText'),
+    setLeading: opCode('setLeading'),
+    setLeadingMoveText: opCode('setLeadingMoveText'),
+    nextLine: opCode('nextLine'),
+    setCharSpacing: opCode('setCharSpacing'),
+    setWordSpacing: opCode('setWordSpacing'),
+    setTextRise: opCode('setTextRise'),
   };
 
   const text = new Set([
@@ -268,11 +283,43 @@ function hiddenOptionalContent(
   return [...hidden];
 }
 
-/** pdf.js draws a font that is not in the file with a host font; it says so on the loaded font object. */
-function isMissingFont(page: PDFPageProxy, fontName: string): boolean {
+/** The parts of pdf.js' loaded font object that the engine reads. */
+interface LoadedFont {
+  /** The font is not in the file, so a host font stands in. */
+  missingFile?: unknown;
+  /** Glyphs are drawn as paths, as always in Node. */
+  disableFontFace?: unknown;
+  isType3Font?: unknown;
+  vertical?: unknown;
+  fontMatrix?: ArrayLike<number> | null;
+}
+
+function loadedFont(page: PDFPageProxy, fontName: string): LoadedFont | null {
   const { commonObjs } = page;
-  if (!commonObjs.has(fontName)) return false;
-  return (commonObjs.get(fontName) as { missingFile?: unknown } | null)?.missingFile === true;
+  return commonObjs.has(fontName) ? (commonObjs.get(fontName) as LoadedFont | null) : null;
+}
+
+function isMissingFont(page: PDFPageProxy, fontName: string): boolean {
+  return loadedFont(page, fontName)?.missingFile === true;
+}
+
+/**
+ * Metrics of a font whose glyphs pdf.js draws as paths, or null. pdf.js does not measure those: it records the
+ * whole page (or clip) as the box of their text, which says nothing about where the text is.
+ */
+function unmeasuredFont(page: PDFPageProxy, fontName: string): TextFontMetrics | null {
+  const font = loadedFont(page, fontName);
+  if (!font?.disableFontFace || font.missingFile || font.isType3Font) return null;
+  return { unit: font.fontMatrix?.[0] ?? 0.001, vertical: font.vertical === true };
+}
+
+/** Bounds of a run on the page, clamped to it like the boxes pdf.js records. */
+function placedRect({ corners }: TextPlacement, base: PageViewport): Rect {
+  const r = boundsOf(corners.map(([x, y]) => applyMatrix(base.transform, x, y)));
+  const clamp = (v: number, max: number) => Math.min(Math.max(v, 0), max);
+  const x = clamp(r.x, base.width);
+  const y = clamp(r.y, base.height);
+  return { x, y, w: clamp(r.x + r.w, base.width) - x, h: clamp(r.y + r.h, base.height) - y };
 }
 
 async function pageAnnotations(
@@ -486,8 +533,9 @@ async function scanPdf(
 
         const W = a.canvas.width;
         const H = a.canvas.height;
-        const rectFor = (i: number): Rect | null => {
+        const rectFor = (i: number, placement?: TextPlacement): Rect | null => {
           if (!recorded || i >= recorded.length || recorded.isEmpty(i)) return null;
+          if (placement) return placedRect(placement, base);
           const x = (recorded.minX(i) * W) / scale;
           const y = (recorded.minY(i) * H) / scale;
           return {
@@ -497,7 +545,9 @@ async function scanPdf(
             h: (recorded.maxY(i) * H) / scale - y,
           };
         };
-        const ops = walkTextOps(opList.fnArray, opList.argsArray, table.codes, rectFor);
+        const ops = walkTextOps(opList.fnArray, opList.argsArray, table.codes, rectFor, (font) =>
+          unmeasuredFont(page, font),
+        );
         const content = await page.getTextContent();
         const pixelsA = a.ctx.getImageData(0, 0, W, H).data;
         const pixelsB = b ? b.ctx.getImageData(0, 0, W, H).data : null;
@@ -557,8 +607,8 @@ async function scanPdf(
           settings,
           nextId,
         );
-        findings.push(...analysis.findings);
-        aiText.push(...analysis.aiText);
+        append(findings, analysis.findings);
+        append(aiText, analysis.aiText);
         if (
           !analysis.ocrLayer &&
           isImagePage(
@@ -582,7 +632,7 @@ async function scanPdf(
         ) {
           imagePages.push(n);
         }
-        annotations.push(...(await pageAnnotations(page, base, n, opList, table)));
+        append(annotations, await pageAnnotations(page, base, n, opList, table));
 
         const encode = async (s: Surface): Promise<string> => {
           const url = (await host.encodePage?.(s)) ?? '';
@@ -628,7 +678,7 @@ async function scanPdf(
       },
       nextId,
     );
-    findings.push(...metaFindings);
+    append(findings, metaFindings);
     for (const f of metaFindings) {
       if (f.technique !== 'metadata' && f.technique !== 'annotation') continue;
       const segment: AiTextSegment = { text: `${f.text}\n`, hidden: true, findingIds: [f.id] };

@@ -1,0 +1,58 @@
+{
+  "name": "aburidashi",
+  "version": "0.1.0",
+  "description": "Find text in PDF, Word, Markdown and plain-text files that an AI reads but a person cannot see. Library and CLI; files stay on your machine.",
+  "keywords": [
+    "prompt-injection",
+    "hidden-text",
+    "pdf",
+    "docx",
+    "markdown",
+    "unicode",
+    "security",
+    "cli"
+  ],
+  "license": "MIT",
+  "homepage": "https://github.com/Kizuna42/aburidashi#readme",
+  "bugs": "https://github.com/Kizuna42/aburidashi/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Kizuna42/aburidashi.git",
+    "directory": "packages/aburidashi"
+  },
+  "type": "module",
+  "bin": {
+    "aburidashi": "dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "index.d.ts"
+  ],
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "prepack": "node build.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json && tsc -p test/consumer/tsconfig.nodenext.json && tsc -p test/consumer/tsconfig.bundler.json"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "1.2.1",
+    "@xmldom/xmldom": "0.9.12",
+    "jszip": "3.10.2",
+    "pdfjs-dist": "6.5.438"
+  },
+  "devDependencies": {
+    "@aburidashi/core": "workspace:*",
+    "esbuild": "0.28.2",
+    "vitest": "5.1.2"
+  }
+}

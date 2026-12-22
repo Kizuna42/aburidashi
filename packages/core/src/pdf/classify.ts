@@ -1,3 +1,4 @@
+import { append } from '../append';
 import { matchPhrases } from '../phrases';
 import { rate } from '../severity';
 import type {
@@ -210,8 +211,11 @@ function groupFinding(
     evidence.push({
       method: 'diff-render',
       metrics: {
-        inkRatio: round(Math.max(...inkRuns.map((r) => r.inkRatio ?? 0)), 4),
-        maxContrast: round(Math.max(1, ...inks.map((k) => k.maxContrast))),
+        inkRatio: round(
+          inkRuns.reduce((max, r) => Math.max(max, r.inkRatio ?? 0), 0),
+          4,
+        ),
+        maxContrast: round(inks.reduce((max, k) => Math.max(max, k.maxContrast), 1)),
         bgColor: inks[0]?.bgColor ?? '#ffffff',
       },
     });
@@ -307,7 +311,7 @@ export function analyzePdfPage(
     return r ? roundRect(r) : null;
   };
   const unicode = scanOpsUnicode(ctx, idFactory, rectOfOp, opItems);
-  findings.push(...unicode.findings);
+  append(findings, unicode.findings);
   const unicodeIds = input.items.map((item, i) => {
     const pieces = ctx.align.pieces[i] ?? [];
     if (pieces.length > 0)
@@ -319,7 +323,7 @@ export function analyzePdfPage(
       rect: roundRect(item.rect),
       part: 'body',
     });
-    findings.push(...found);
+    append(findings, found);
     return found.map((f) => f.id);
   });
   // Invisible characters pdf.js dropped from an item are put back after the item's last run.

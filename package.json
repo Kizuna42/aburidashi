@@ -1,5 +1,5 @@
 {
-  "name": "aburidashi",
+  "name": "aburidashi-monorepo",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.29.0",
@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "pnpm --filter @aburidashi/web dev",
-    "build": "pnpm --filter @aburidashi/web build",
+    "build": "pnpm --filter aburidashi --filter @aburidashi/web build",
     "test": "pnpm -r --if-present test",
     "typecheck": "pnpm -r --if-present typecheck",
     "lint": "biome check .",
