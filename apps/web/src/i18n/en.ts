@@ -494,6 +494,7 @@ export const en: Dict = {
     'docx-runs': 'Word run formatting',
     'docx-comments': 'Word comments',
     'docx-metadata': 'Word properties',
+    'docx-embedded': 'Files embedded in Word',
     'html-computed-style': 'HTML computed style',
     'html-source': 'HTML source',
     'md-source': 'Markdown source',
@@ -777,7 +778,8 @@ export const en: Dict = {
     ],
     limitsTitle: 'What is not checked',
     limits: [
-      'Text inside images (OCR) — scanned PDFs and screenshots are out of scope.',
+      'Text inside images (OCR) — scanned PDFs and screenshots are out of scope. When a PDF page is an image without text, the result says so.',
+      'Files embedded in a Word document (imported HTML, attached documents, OLE objects) — the result lists them as not scanned.',
       'Font glyph remapping (altered ToUnicode maps).',
       'Encrypted PDFs, PPTX, XLSX and image files.',
       'Text partly hidden by semi-transparent images, and clipping render modes, may be misjudged.',

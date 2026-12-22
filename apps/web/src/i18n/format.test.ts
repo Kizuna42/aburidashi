@@ -197,3 +197,41 @@ describe('render limit in the copy', () => {
     if (n !== 30) expect(json).not.toMatch(/\b3[01] (?:pages|ページ)|page 30\b|31 ページ目/);
   });
 });
+
+describe('coverage details for gaps a scan cannot close', () => {
+  it.each([
+    [
+      '1 runs use fonts not embedded in the file',
+      '1 run uses a font not embedded in the file',
+      'ファイルに埋め込まれていないフォントを使う文字列 1 件は、描画の差分で確かめられません',
+    ],
+    [
+      'pages 1-100 of 120; 12 runs use fonts not embedded in the file',
+      'pages 1–100 of 120; 12 runs use fonts not embedded in the file',
+      '全 120 ページ中 1〜100 ページ。ファイルに埋め込まれていないフォントを使う文字列 12 件は、描画の差分で確かめられません',
+    ],
+    [
+      'pages 2 are images without text',
+      'page 2 is an image without text',
+      '2 ページは文字のない画像で、中の文字は読めません',
+    ],
+    [
+      'pages 2, 5-9 are images without text',
+      'pages 2, 5–9 are images without text',
+      '2、5〜9 ページは文字のない画像で、中の文字は読めません',
+    ],
+    [
+      'pages 1, 3 and 5 more are images without text',
+      'pages 1, 3 and 5 more are images without text',
+      '1、3 ページ（ほか 5 ページ）は文字のない画像で、中の文字は読めません',
+    ],
+    [
+      '1 embedded parts not scanned: word/a-b.docx',
+      '1 embedded part not scanned: word/a-b.docx',
+      '埋め込みファイル 1 件は未検査（word/a-b.docx）',
+    ],
+  ])('%s', (detail, inEnglish, inJapanese) => {
+    expect(formatCoverageDetail({ detail }, en)).toBe(inEnglish);
+    expect(formatCoverageDetail({ detail }, ja)).toBe(inJapanese);
+  });
+});

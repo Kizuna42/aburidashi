@@ -17,6 +17,10 @@ import {
   annotationTexts,
   appearanceTexts,
   attachmentText,
+  coversShare,
+  hasVisibleText,
+  IMAGE_PAGE_SHARE,
+  imagePagesDetail,
   joinCollapsedItems,
   MAX_ATTACHMENT_BODIES,
   type OutlineNode,
@@ -25,7 +29,7 @@ import {
 } from './engine-helpers';
 import { measureInk } from './ink';
 import { scanPdfMetadata } from './meta';
-import { optionalContentKey, walkTextOps } from './oplist';
+import { optionalContentKey, walkImageRects, walkTextOps } from './oplist';
 import type { PdfAnnotationText, PdfAttachmentText, PdfOpsCodes, PdfTextItem } from './types';
 
 /** Device pixels per point for pages past maxPerceptionPages (display only). */
@@ -67,6 +71,12 @@ export interface PdfHost {
   encodePage?(s: Surface): Promise<string>;
   /** Frees a URL from encodePage when the scan fails. */
   revokePage?(url: string): void;
+  /**
+   * Whether a font that is missing from the file still paints reliably. true in browsers, which have host
+   * fonts. Elsewhere such text may paint nothing or boxes, so its ink proves nothing: false judges it from the
+   * operator state and reports the render check as partial.
+   */
+  trustHostFonts: boolean;
 }
 
 type Matrix = readonly number[];
@@ -75,6 +85,11 @@ type Matrix = readonly number[];
 interface OpTable {
   codes: PdfOpsCodes & { beginAnnotation: number; endAnnotation: number };
   text: ReadonlySet<number>;
+  /**
+   * Operators of page.getOperatorList() that paint one picture. A solid-colour mask is a filled rectangle and
+   * holds no text.
+   */
+  image: ReadonlySet<number>;
 }
 
 function opTable(pdfjs: PdfHost['pdfjs']): OpTable {
@@ -116,7 +131,12 @@ function opTable(pdfjs: PdfHost['pdfjs']): OpTable {
     codes.nextLineShowText,
     codes.nextLineSetSpacingShowText,
   ]);
-  return { codes, text };
+  const image = new Set([
+    opCode('paintImageMaskXObject'),
+    opCode('paintImageXObject'),
+    opCode('paintInlineImageXObject'),
+  ]);
+  return { codes, text, image };
 }
 
 /** Whole device pixels, at least one: the size both renders of a page use. */
@@ -236,6 +256,13 @@ function hiddenOptionalContent(
     if (key && !config.isVisible(props)) hidden.add(key);
   }
   return [...hidden];
+}
+
+/** pdf.js draws a font that is not in the file with a host font; it says so on the loaded font object. */
+function isMissingFont(page: PDFPageProxy, fontName: string): boolean {
+  const { commonObjs } = page;
+  if (!commonObjs.has(fontName)) return false;
+  return (commonObjs.get(fontName) as { missingFile?: unknown } | null)?.missingFile === true;
 }
 
 async function pageAnnotations(
@@ -411,6 +438,8 @@ async function scanPdf(
     }
 
     let perceived = 0;
+    let untrustedRuns = 0;
+    const imagePages: number[] = [];
     for (let n = 1; n <= readPages; n++) {
       if (signal?.aborted) throw abortError(signal);
       const page = await doc.getPage(n);
@@ -468,6 +497,9 @@ async function scanPdf(
           const placed = placeItem(raw, vertical, viewport);
           const inPage = intersects(placed.rectPx, W, H);
           const measurable = inPage && raw.str.trim() !== '';
+          const untrusted =
+            measurable && b !== null && !host.trustHostFonts && isMissingFont(page, raw.fontName);
+          if (untrusted) untrustedRuns++;
           const cells = placed.axis
             ? Math.min(MAX_CELLS, Math.max(1, Array.from(raw.str).length))
             : 1;
@@ -482,14 +514,15 @@ async function scanPdf(
             fontSizePt: placed.fontSizePt,
             inPage,
             ink:
-              measurable && pixelsB
+              measurable && pixelsB && !untrusted
                 ? measureInk(pixelsA, pixelsB, W, H, placed.rectPx, { cells })
                 : null,
             eol: placed.eol,
           };
           if (placed.axis) item.axis = placed.axis;
-          if (measurable && !pixelsB) {
-            item.bg = measureInk(pixelsA, pixelsA, W, H, placed.rectPx).bgColor;
+          if (measurable && !item.ink) {
+            const under = pixelsB ?? pixelsA;
+            item.bg = measureInk(under, under, W, H, placed.rectPx).bgColor;
           }
           items.push(item);
         }
@@ -515,6 +548,23 @@ async function scanPdf(
         );
         findings.push(...analysis.findings);
         aiText.push(...analysis.aiText);
+        if (
+          !analysis.ocrLayer &&
+          !hasVisibleText(analysis.items) &&
+          coversShare(
+            walkImageRects(
+              opList.fnArray,
+              opList.argsArray,
+              table.codes,
+              table.image,
+              base.transform,
+            ),
+            base,
+            IMAGE_PAGE_SHARE,
+          )
+        ) {
+          imagePages.push(n);
+        }
         annotations.push(...(await pageAnnotations(page, base, n, opList, table)));
 
         const encode = async (s: Surface): Promise<string> => {
@@ -570,16 +620,17 @@ async function scanPdf(
       aiText.push(segment);
     }
 
+    const perceptionGaps: string[] = [];
+    if (perceived < pages) perceptionGaps.push(`pages 1-${perceived} of ${pages}`);
+    if (untrustedRuns > 0) {
+      perceptionGaps.push(`${untrustedRuns} runs use fonts not embedded in the file`);
+    }
     const coverage: CoverageEntry[] = [
-      perceived === pages
+      perceptionGaps.length === 0
         ? { check: 'pdf-perception', status: 'done' }
         : perceived === 0
           ? { check: 'pdf-perception', status: 'skipped', detail: `pages 0 of ${pages}` }
-          : {
-              check: 'pdf-perception',
-              status: 'partial',
-              detail: `pages 1-${perceived} of ${pages}`,
-            },
+          : { check: 'pdf-perception', status: 'partial', detail: perceptionGaps.join('; ') },
       readPages === pages
         ? { check: 'pdf-structure', status: 'done' }
         : { check: 'pdf-structure', status: 'partial', detail: `pages 1-${readPages} of ${pages}` },
@@ -604,7 +655,9 @@ async function scanPdf(
         : { check: 'pdf-layers', status: 'partial', detail: 'optional content unreadable' },
       { check: 'unicode', status: 'done' },
       { check: 'phrases', status: 'done' },
-      { check: 'ocr', status: 'not-supported' },
+      imagePages.length > 0
+        ? { check: 'ocr', status: 'skipped', detail: imagePagesDetail(imagePages) }
+        : { check: 'ocr', status: 'not-supported' },
       { check: 'glyph-remap', status: 'not-supported' },
     ];
     return {

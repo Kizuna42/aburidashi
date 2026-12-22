@@ -89,13 +89,14 @@ export interface PdfTextItem {
   fontSizePt: number;
   /** false when the rect does not intersect the page box. */
   inPage: boolean;
-  /** null when perception was skipped for this page. */
+  /** null when perception was skipped for this page, or cannot be trusted for the item's font. */
   ink: InkStats | null;
   /** Marked-content optional-content id when known. */
   ocId?: string;
   /**
-   * Mean colour ('#rrggbb') of the normal render inside rect, for pages without perception (ink === null):
-   * the structural same-colour rule compares the fill with it instead of assuming white paper.
+   * Mean colour ('#rrggbb') of the page under the item when ink is null: the normal render on pages without
+   * perception, the text-free render when only the item's font is untrusted. The structural same-colour rule
+   * compares the fill with it instead of assuming white paper.
    */
   bg?: string;
   /** pdf.js hasEOL: a line break follows this item in reading order. */

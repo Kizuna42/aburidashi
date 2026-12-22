@@ -12,6 +12,31 @@ export function describeCoverage(detail: string | undefined, lang: Lang): string
     if (n === '0') return ja ? `全 ${total} ページとも未実施` : `none of ${total} pages`;
     return ja ? `全 ${total} ページ中 1〜${n} ページ` : `pages 1–${n} of ${total}`;
   }
+  // The page range and the font note can apply together.
+  m = /^(?:(pages .+?); )?(\d+) runs use fonts not embedded in the file$/.exec(text);
+  if (m) {
+    const n = Number(m[2]);
+    const fonts = ja
+      ? `ファイルに埋め込まれていないフォントを使う文字列 ${n} 件は、描画の差分で確かめられません`
+      : `${count(n, 'run')} ${n === 1 ? 'uses a font' : 'use fonts'} not embedded in the file`;
+    if (!m[1]) return fonts;
+    return `${describeCoverage(m[1], lang)}${ja ? '。' : '; '}${fonts}`;
+  }
+  m = /^pages ([\d, -]+?)( and (\d+) more)? are images without text$/.exec(text);
+  if (m) {
+    const [, list = '', , more] = m;
+    if (ja) {
+      const pages = list.replaceAll(', ', '、').replaceAll('-', '〜');
+      return `${pages} ページ${more ? `（ほか ${more} ページ）` : ''}は文字のない画像で、中の文字は読めません`;
+    }
+    if (/^\d+$/.test(list) && !more) return `page ${list} is an image without text`;
+    return text.replaceAll('-', '–');
+  }
+  m = /^(\d+) embedded parts not scanned: (.+)$/.exec(text);
+  if (m)
+    return ja
+      ? `埋め込みファイル ${m[1]} 件は未検査（${m[2]}）`
+      : `${count(Number(m[1]), 'embedded part')} not scanned: ${m[2]}`;
   m = /^(\d+) comments?$/.exec(text);
   if (m) return ja ? `コメント ${m[1]} 件` : count(Number(m[1]), 'comment');
   m = /^(\d+) fields?$/.exec(text);

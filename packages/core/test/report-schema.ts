@@ -30,7 +30,24 @@ export const ReportV1Schema = z.object({
       text: z.string(),
       decoded: z.string().optional(),
       phraseCategories: z.array(z.string()),
+      phraseRules: z.array(z.string()).optional(),
       notes: z.array(z.string()),
+      evidence: z
+        .array(
+          z.object({
+            method: z.enum([
+              'diff-render',
+              'operator-state',
+              'geometry',
+              'computed-style',
+              'xml',
+              'codepoint',
+              'source',
+            ]),
+            metrics: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])),
+          }),
+        )
+        .optional(),
     }),
   ),
   coverage: z.array(

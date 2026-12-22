@@ -3,6 +3,9 @@ import {
   annotationTexts,
   appearanceTexts,
   attachmentText,
+  coversShare,
+  hasVisibleText,
+  imagePagesDetail,
   joinCollapsedItems,
   MAX_ATTACHMENT_BYTES,
   MAX_CANVAS_PIXELS,
@@ -199,5 +202,45 @@ describe('joinCollapsedItems', () => {
       item('d', 0, [0, 0, 0, 12, 41, 300]),
     ]);
     expect(joined.map((i) => i.str)).toEqual(['a', 'b', 'c', 'd']);
+  });
+});
+
+describe('coversShare', () => {
+  const page = { width: 400, height: 800 };
+
+  it('compares the union of the rects with the share of the page', () => {
+    expect(coversShare([{ x: 0, y: 0, w: 400, h: 200 }], page, 0.25)).toBe(true);
+    expect(coversShare([{ x: 0, y: 0, w: 400, h: 180 }], page, 0.25)).toBe(false);
+    const half = { x: 0, y: 0, w: 400, h: 100 };
+    expect(coversShare([half, half, half], page, 0.25)).toBe(false);
+    expect(coversShare([half, { ...half, y: 100 }], page, 0.25)).toBe(true);
+    expect(coversShare([], page, 0.25)).toBe(false);
+  });
+
+  it('counts only the part on the page and ignores rects without a size', () => {
+    expect(coversShare([{ x: -4000, y: -4000, w: 4040, h: 4040 }], page, 0.25)).toBe(false);
+    expect(coversShare([{ x: -4000, y: -4000, w: 9000, h: 9000 }], page, 0.25)).toBe(true);
+    expect(coversShare([{ x: Number.NaN, y: 0, w: 400, h: 800 }], page, 0.25)).toBe(false);
+  });
+});
+
+describe('hasVisibleText', () => {
+  it('needs a readable character that is not hidden', () => {
+    const invisible = String.fromCodePoint(0x200b, 0xe0041, 0x3000);
+    expect(hasVisibleText([{ str: 'a', hidden: false }])).toBe(true);
+    expect(hasVisibleText([{ str: 'a', hidden: true }])).toBe(false);
+    expect(hasVisibleText([{ str: invisible, hidden: false }])).toBe(false);
+    expect(hasVisibleText([])).toBe(false);
+  });
+});
+
+describe('imagePagesDetail', () => {
+  it('lists pages, joins runs of three or more and cuts a long list', () => {
+    expect(imagePagesDetail([2, 5])).toBe('pages 2, 5 are images without text');
+    expect(imagePagesDetail([1, 2, 4, 5, 6])).toBe('pages 1, 2, 4-6 are images without text');
+    const odd = Array.from({ length: 15 }, (_, i) => 2 * i + 1);
+    expect(imagePagesDetail(odd)).toBe(
+      'pages 1, 3, 5, 7, 9, 11, 13, 15, 17, 19 and 5 more are images without text',
+    );
   });
 });

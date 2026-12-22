@@ -37,6 +37,7 @@ const host: PdfHost = {
     });
   },
   revokePage: (url) => URL.revokeObjectURL(url),
+  trustHostFonts: true,
 };
 
 pdfjs.GlobalWorkerOptions.workerSrc = WORKER_SRC;

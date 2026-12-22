@@ -33,6 +33,14 @@ without updating this document.**
    "Partially scanned" / 「一部のみ検査」 line above the summary listing those checks with their detail.
    The DOM-free `core.describeCoverage(detail, lang)` formats known coverage details for the UI and Japanese
    Markdown. English Markdown and JSON keep the engine's wording. Unknown values pass through as text.
+   Each JSON finding also has `phraseRules` (ids of the matched rules) and `evidence` (§4); both are optional in
+   the schema for the same reason. Redaction keeps the first 12 characters of finding text and decoded text. In
+   the evidence it masks completely every string that may be a name from the document: the `value` of a
+   `w:comment`, a `style` other than `docDefaults`, a `covered-by` selector, and a `source` `field` that is not a
+   fixed name of the format. Measurements stay. The part names listed in DOCX coverage details are masked too.
+   The file name and `location` (`part`, `selector`) are not redacted.
+   `core.visibleLine(text)` renders untrusted text as one line, with line breaks, terminal escapes, bidi controls
+   and invisible characters shown as `⟦U+XXXX⟧`; markup is not escaped.
 8. JA/EN UI; pages `/`, `/about`, `/coverage`.
 
 Non-goals (MVP): OCR, glyph-remap (ToUnicode) attacks, PPTX/XLSX/images, encrypted PDFs, accounts, server-side
@@ -63,7 +71,7 @@ tools/fixtures  deterministic sample generator (pdf-lib + subset-font + JSZip) �
   that cannot compute styles omits it, and HTML then fails with `ScanError` `'unsupported'`.
 - `createPdfScanner(host)` (`@aburidashi/core/pdf-engine`) takes a `PdfHost`: the pdf.js module (core imports only
   its types), the asset URLs, a canvas factory and, for a UI, page-image encoding. Without `encodePage`,
-  `humanImage` is `''` and `textlessImage` is absent. A host that should agree with the web app on CMYK colours
+  `humanImage` is `''` and `textlessImage` is absent. `trustHostFonts` is explained in §2.1. A host that should agree with the web app on CMYK colours
   must pass `iccUrl` too.
 - The root entry `@aburidashi/core` does not re-export these two, so the web entry chunk stays small.
   `@aburidashi/core/limits` holds the size limit and imports nothing.
@@ -138,6 +146,22 @@ check went the same way: `partial` `'pages 1-100 of N'`, or `skipped` `'pages 0 
 metadata (info dictionary, XMP, outline, attachments) does not depend on the page limit; it has its own caps
 (`engine-helpers.ts`: 2,000 outline titles, the bodies of the first 32 attachments, 1 MB each), and past them or
 when a part is unreadable `pdf-metadata` is `partial` with a detail such as `'outline 2000+, attachments 3'`.
+
+**Fonts that are not in the file.** pdf.js paints them with a font of the host (`missingFile` on the loaded font;
+the 14 standard fonts ship with pdf.js and do not count). A browser has such fonts, so the web app sets
+`PdfHost.trustHostFonts: true` and nothing changes there. Elsewhere the text may leave no ink although every
+viewer shows it. With `trustHostFonts: false` its ink is ignored (`ink: null`), the operator state is compared
+with the colour of render B under the item (`bg`), and `pdf-perception` is `partial` with detail
+`'N runs use fonts not embedded in the file'` (after the page range and `'; '` when both apply). Covering and
+clipping of such text are then not seen.
+
+**Pages that are pictures.** A page without visible readable text whose images cover at least 25 % of it
+(`IMAGE_PAGE_SHARE`, not yet measured on real documents) was not read: `ocr` is `skipped` instead of
+`not-supported`, with detail `'pages 2, 5-9 are images without text'` (at most 10 entries, then `'and N more'`).
+Hidden text does not make such a page readable. Pages with an OCR text layer do not count. The image area is the
+union of the unit squares under the transforms of `page.getOperatorList()` (`walkImageRects`), not
+`recordedBBoxes`: pdf.js merges repeated images in the list it renders, so the indices differ, and an image it
+cannot decode has no recorded box. Clipping is ignored, so a heavily clipped image can count as larger than it is.
 
 Known gaps (stated in UI coverage): OCR text, glyph remapping, text hidden behind images that are drawn
 _partially transparent_, clipping by text-clip modes (Tr 4–7) may yield false "covered". On pages past
@@ -273,10 +297,17 @@ Both are `likely`.
 Text Word never paints but extractors hand to a model — picture alt text (`wp:docPr` `descr`/`title`, which
 mammoth and markitdown emit), hyperlink tooltips (`w:tooltip`) and field instructions (`w:instrText`) — is
 added at its place in the body as a hidden `metadata` run (`possible`) only when it has phrase hits or is longer
-than 200 characters. Glossary parts, `altChunk` targets and embedded objects are not read. Run properties are resolved through docDefaults → table style →
+than 200 characters. Glossary parts are not read. Run properties are resolved through docDefaults → table style →
 paragraph style → character style → direct formatting (`docx/styles.ts`); the background under a run is
 highlight > run shading > paragraph shading > cell/table shading > text-box shape fill > page colour
 (`w:background`, else white).
+
+**Embedded files** are not read either: imported content (`aFChunk`), Office documents (`package`) and OLE objects
+(`oleObject`). When the document, a header, a footer or the notes have such a relationship to a part in the
+package, coverage gets the check `docx-embedded` with `skipped` and detail
+`'N embedded parts not scanned: a, b'` (at most 5 names, each one safe line of at most 80 characters). Otherwise
+the check is absent. A workbook that only a chart part refers to repeats the chart's data and does not count.
+Relationships that cannot be read make `docx-runs` `partial`.
 
 `view.text` (`syntax: 'docx'`) is the text a machine reads, hidden runs included, in this order:
 
@@ -542,3 +573,5 @@ interface SampleEntry {
 - `pnpm e2e` — Playwright (Chromium) against `vite preview` with CSP: each sample's expectations from
   `manifest.json`, X-ray boxes present, zero external requests, screenshots.
 - Chromium and npm need to run **outside** the agent sandbox on this machine (mach-port / TLS-proxy limits).
+- The PDF engine is tested in Node too (`test/pdf-engine.test.ts`), with pdf.js' legacy build and `@napi-rs/canvas` as
+  development dependencies of core.

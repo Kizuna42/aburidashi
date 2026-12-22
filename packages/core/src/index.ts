@@ -17,3 +17,4 @@ export { scanTextLike } from './text';
 export * from './types';
 export * from './unicode';
 export { ENGINE_VERSION } from './version';
+export { visibleLine } from './visible';

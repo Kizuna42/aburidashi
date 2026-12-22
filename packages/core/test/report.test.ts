@@ -478,3 +478,135 @@ describe('reportToMarkdown — hostile names and links (security-3)', () => {
     expect(md).not.toMatch(/(?<!`)https:\/\/evil\.example\/login(?!`)/);
   });
 });
+
+describe('toReportV1 — evidence and rules', () => {
+  const evidence: Finding['evidence'] = [
+    { method: 'diff-render', metrics: { inkRatio: 0, maxContrast: 1, bgColor: '#ffffff' } },
+    { method: 'source', metrics: { construct: 'attachment', field: 'Offer for Jane Doe.txt' } },
+    { method: 'xml', metrics: { element: 'w:comment', value: 'Jane Doe the reviewer' } },
+  ];
+  const report = (redact: boolean) => {
+    const base = sampleResult();
+    const [first, ...rest] = base.findings;
+    if (!first) throw new Error('no finding');
+    const findings = [{ ...first, evidence }, ...rest];
+    return toReportV1({ ...base, findings }, { redact, generatedAt: GENERATED_AT, lang: 'en' });
+  };
+
+  it('says which rules matched and why the text counts as hidden', () => {
+    const r = report(false);
+    expect(r.findings[0]).toMatchObject({
+      phraseRules: [
+        'en.override.ignore-previous',
+        'en.evaluation.positive-review',
+        'en.override.disregard',
+      ],
+      evidence,
+    });
+    expect(ReportV1Schema.parse(JSON.parse(JSON.stringify(r)))).toEqual(r);
+  });
+
+  it('masks names the document chose, but not measurements, when redacting', () => {
+    expect(report(true).findings[0]?.evidence).toEqual([
+      evidence[0],
+      { method: 'source', metrics: { construct: 'attachment', field: '█'.repeat(22) } },
+      { method: 'xml', metrics: { element: 'w:comment', value: '█'.repeat(21) } },
+    ]);
+  });
+
+  const redacted = (e: Finding['evidence'][number]) => {
+    const base = sampleResult();
+    const findings = base.findings.map((f) => ({ ...f, evidence: [e] }));
+    const opts = { redact: true, generatedAt: GENERATED_AT, lang: 'en' } as const;
+    return toReportV1({ ...base, findings }, opts).findings[0]?.evidence?.[0]?.metrics;
+  };
+
+  it.each<[string, Finding['evidence'][number], string]>([
+    [
+      'comment author',
+      { method: 'xml', metrics: { element: 'w:comment', value: 'Jane' } },
+      'value',
+    ],
+    [
+      'comment author that looks like a measurement',
+      { method: 'xml', metrics: { element: 'w:comment', value: 'White' } },
+      'value',
+    ],
+    [
+      'style id',
+      { method: 'xml', metrics: { element: 'w:vanish', value: 'true', style: 'JaneDoe' } },
+      'style',
+    ],
+    [
+      'custom property',
+      { method: 'source', metrics: { construct: 'docprops', field: 'custom:Jane' } },
+      'field',
+    ],
+    [
+      'attachment',
+      { method: 'source', metrics: { construct: 'attachment', field: 'cv.txt' } },
+      'field',
+    ],
+    [
+      'annotation subtype',
+      { method: 'source', metrics: { construct: 'annotation', field: 'Jane /T' } },
+      'field',
+    ],
+    [
+      'data attribute',
+      { method: 'source', metrics: { construct: 'attribute', field: 'data-jane' } },
+      'field',
+    ],
+    [
+      'selector',
+      { method: 'computed-style', metrics: { property: 'covered-by', value: 'body > div#jane' } },
+      'value',
+    ],
+    [
+      'word inside a colour',
+      { method: 'computed-style', metrics: { property: 'color', value: 'rgb(255jane,255,255)' } },
+      'value',
+    ],
+    ['unknown metric', { method: 'xml', metrics: { element: 'w:sz', other: 'Jane' } }, 'other'],
+  ])('masks a short %s completely when redacting', (_name, e, key) => {
+    expect(redacted(e)).toEqual({
+      ...e.metrics,
+      [key]: '█'.repeat(Array.from(String(e.metrics[key])).length),
+    });
+  });
+
+  it.each<Finding['evidence'][number]>([
+    { method: 'xml', metrics: { element: 'w:vanish', value: 'true', style: 'docDefaults' } },
+    { method: 'xml', metrics: { element: 'w:color', value: '#fefefe', bgColor: '#ffffff' } },
+    { method: 'xml', metrics: { element: 'w14:textFill', value: 'noFill' } },
+    { method: 'xml', metrics: { element: 'wp:extent', value: '0x9525' } },
+    { method: 'source', metrics: { construct: 'info-dict', field: 'Subject' } },
+    { method: 'source', metrics: { construct: 'annotation', field: 'FreeText /AP' } },
+    { method: 'source', metrics: { construct: 'attribute', field: 'aria-label' } },
+    { method: 'operator-state', metrics: { fill: '#ffffff', alpha: 1, blendMode: 'screen' } },
+    { method: 'codepoint', metrics: { codepoints: 'U+E0049 U+E0067', count: 2 } },
+    { method: 'computed-style', metrics: { property: 'clip', value: 'zero-area' } },
+    { method: 'computed-style', metrics: { property: 'font-size', value: '0.5px' } },
+    { method: 'computed-style', metrics: { property: 'contrast', value: '1.04:1' } },
+    {
+      method: 'computed-style',
+      metrics: {
+        property: 'background-color',
+        value: 'gradient(rgb(1, 2, 3), rgba(1, 2, 3, 0.5))',
+      },
+    },
+  ])('keeps what the engine measured when redacting: $metrics', (e) => {
+    expect(redacted(e)).toEqual(e.metrics);
+  });
+
+  it('still accepts a report written before these fields existed', () => {
+    const r = report(false);
+    const findings = r.findings.map(({ evidence: _e, phraseRules: _p, ...old }) => old);
+    expect(ReportV1Schema.safeParse({ ...r, findings }).success).toBe(true);
+  });
+
+  it('says that the check ran on the device, not only in a browser', () => {
+    expect(report(false).disclaimer).toContain('on your device');
+    expect(report(false).disclaimer).not.toContain('browser');
+  });
+});

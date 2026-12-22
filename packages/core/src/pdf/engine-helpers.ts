@@ -2,6 +2,7 @@
  * Pure parts of the PDF engine (no pdf.js import), so Vitest can run them in Node: canvas sizing and the
  * text an annotation carries.
  */
+import type { Rect } from '../types';
 
 /** Canvas area cap: keeps two RGBA buffers of a poster-sized page within mobile memory/canvas limits. */
 export const MAX_CANVAS_PIXELS = 12_000_000;
@@ -226,4 +227,67 @@ export function joinCollapsedItems<T>(items: readonly T[]): T[] {
     out.push(item);
   }
   return out;
+}
+
+/** Share of a page that images must cover for a page without readable text to count as an image. */
+export const IMAGE_PAGE_SHARE = 0.25;
+/** Page lists longer than this many entries are cut. */
+const MAX_LISTED_PAGES = 10;
+/** Cells per side of the grid that measures image coverage. */
+const GRID = 64;
+
+/**
+ * Whether the rects together cover at least `share` of a page. Overlaps count once: scanners cut a page into
+ * strips or tiles, and a page can repeat one picture. Measured on a grid of cell centres.
+ */
+export function coversShare(
+  rects: readonly Rect[],
+  page: { width: number; height: number },
+  share: number,
+): boolean {
+  const cells = new Uint8Array(GRID * GRID);
+  const wanted = share * cells.length;
+  let covered = 0;
+  /** First cell whose centre is at or after a position along one side. */
+  const cell = (v: number, side: number) =>
+    Math.max(0, Math.min(GRID, Math.ceil((v / side) * GRID - 0.5)));
+  for (const r of rects) {
+    const x0 = cell(r.x, page.width);
+    const x1 = cell(r.x + r.w, page.width);
+    const y1 = cell(r.y + r.h, page.height);
+    for (let y = cell(r.y, page.height); y < y1; y++) {
+      for (let x = x0; x < x1; x++) {
+        const i = y * GRID + x;
+        if (cells[i]) continue;
+        cells[i] = 1;
+        covered++;
+      }
+    }
+    if (covered >= wanted) return true;
+  }
+  return false;
+}
+
+/** Any character a person could read: not white space, a control or an invisible one. */
+const READABLE = /[^\p{White_Space}\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/u;
+
+/** Whether some text of the page is visible to a reader. */
+export function hasVisibleText(items: readonly { str: string; hidden: boolean }[]): boolean {
+  return items.some((item) => !item.hidden && READABLE.test(item.str));
+}
+
+/** Coverage detail of image-only pages: 'pages 2, 5, 7-90 are images without text' (ascending page numbers). */
+export function imagePagesDetail(pages: readonly number[]): string {
+  const runs: [first: number, last: number][] = [];
+  for (const p of pages) {
+    const run = runs.at(-1);
+    if (run && p === run[1] + 1) run[1] = p;
+    else runs.push([p, p]);
+  }
+  const entries = runs.flatMap(([a, b]) => (b - a > 1 ? [[a, b]] : a === b ? [[a]] : [[a], [b]]));
+  const shown = entries.slice(0, MAX_LISTED_PAGES);
+  const last = shown.at(-1)?.at(-1) ?? 0;
+  const more = pages.filter((p) => p > last).length;
+  const list = shown.map((e) => e.join('-')).join(', ');
+  return `pages ${list}${more > 0 ? ` and ${more} more` : ''} are images without text`;
 }
