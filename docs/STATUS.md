@@ -6,9 +6,9 @@ Aburidashi の今の状態と、次にやることの正本です。作業を再
 
 - 公開先: https://aburidashi.kizuna42.workers.dev （Cloudflare Workers の静的アセット。Worker のコードはなし）
 - リポジトリ: https://github.com/Kizuna42/aburidashi （public、既定ブランチは `main`、ライセンスは MIT）
-- CI は PR と main への push で lint・型検査・単体テスト・ビルド・E2E を実行する。各 Action は SHA で固定し、配布物にソースマップが入っていないことも検査する。
-- テストは core の単体 1339 件、`packages/aburidashi` の単体 155 件、web の単体 124 件、Playwright の E2E 54 件。画像生成用 5 件は `SCREENSHOTS=1` のときだけ実行する。本番で同梱サンプルだけを確かめるには `pnpm --filter @aburidashi/web e2e:live e2e/samples.spec.ts e2e/i18n.spec.ts` を使う。
-- `packages/aburidashi` に npm 用のライブラリと CLI がある（設計は [DESIGN.md](DESIGN.md) の 9 章）。npm には未公開で、配布の CI と README への記載はまだない。
+- CI は PR と main への push で lint・型検査・単体テスト・ビルド・E2E を実行する。続いて、npm 用に固めたパッケージを Linux・macOS・Windows と、フォントもネットワークもないコンテナで確かめる（[DESIGN.md](DESIGN.md) の 9.3）。各 Action は SHA で固定し、配布物にソースマップが入っていないことも検査する。
+- 画像生成用の E2E は `SCREENSHOTS=1` のときだけ実行する。本番で同梱サンプルだけを確かめるには `pnpm --filter @aburidashi/web e2e:live e2e/samples.spec.ts e2e/i18n.spec.ts` を使う。
+- `packages/aburidashi` に npm 用のライブラリと CLI がある（設計は [DESIGN.md](DESIGN.md) の 9 章）。**npm には未公開。** 公開用の `release.yml` はあるが、下の「npm への公開」の設定が済むまで、最初のジョブで止まる。
 - 検査範囲の詳細を日本語の画面と Markdown で読める。JSON の値は従来どおり。大量の印を含む原文と抽出した全文は区間ごとに表示し、同じ重要度の検出が 200 件を超える場合は 50 件ずつ切り替えられる。件数・全文コピー・書き出しは全件分。
 - 収益化はまだしていない（[PRODUCT.md](PRODUCT.md) の段階 0）。
 - アイデア選定で比べた他の案は、Git で追跡しない `docs/local/idea-selection.md` にある（この Mac の中だけ）。
@@ -17,21 +17,35 @@ Aburidashi の今の状態と、次にやることの正本です。作業を再
 
 - **商標**: J-PlatPat で「アブリダシ」の称呼（類似）を、区分 9 と 42 で確認する。自動のブラウザは J-PlatPat に拒否されるので、本人が手で調べる。「あぶり出す」は普通の言葉なので、出願すると識別力がないと判断されるおそれがある。
 - **独自ドメイン**: 取るかどうか。取る場合は Cloudflare の DNS に載せ、`wrangler.jsonc` に routes を足す。
-- **main のブランチ保護**: 未設定。入れる場合は、必須のチェックを CI の `verify` にする。
+- **main のブランチ保護**: 未設定。入れる場合は、必須のチェックを CI の `verify` と `package` にする。
+- **npm への公開**: 下の手順。どれもアカウントの操作なので、本人が行う。
+
+### npm への公開
+
+1. npm の名前 `aburidashi` でよいかを決める。2026-12-22 の時点では空いていたが、npm が登録を断る可能性はある。
+2. 版を `0.1.0-rc.0` にする（`packages/aburidashi/package.json` と `packages/core/src/version.ts`）。`packages/aburidashi/README.md` の「Not on npm yet」の段落を消す（npm のページにそのまま載るため）。`packages/aburidashi` で `pnpm pack --out /tmp/aburidashi.tgz` を実行し、`npm stage publish /tmp/aburidashi.tgz --tag next` で承認待ちに置く。中身を確かめ、`npm stage approve <stage-id>` で承認する（2FA）。これで npm にパッケージができる。npm 11.15.0 以降が要る。
+3. GitHub に環境 `npm` を作り、承認者（required reviewer）に自分を入れる。できれば、使えるタグを `v*` に絞る。
+4. `npm trust github aburidashi --file release.yml --repo Kizuna42/aburidashi --env npm --allow-stage-publish` を実行する。その後 2 日以内に、CI から 1 回公開する。
+5. 版を `0.1.0` に戻し、「npm には未公開」の記載を直す PR を出す。対象は `README.md`、`README.ja.md`、`packages/aburidashi/README.md`、`SECURITY.md`、`AGENTS.md`、この文書。`packages/aburidashi/README.md` に記載が残っていると、`release.yml` は止まる。
+6. マージした commit にタグ `v0.1.0` を付けて push する。環境の承認と、npm での承認（2FA）を行う。
+7. npm の画面で provenance と dist-tag を確かめる。provenance のことは、確かめるまで文書に書かない。最後に、トークンでの公開を npm の設定で禁止する。
 
 ## 次にやる候補
 
 収益化の段階 1（[PRODUCT.md](PRODUCT.md) の「収益化の道筋」）を中心に、優先度の高い順に並べる。
 
-1. 開発者向けの配布: npm パッケージ（`@aburidashi/core` と CLI）、SARIF を出す GitHub Action、MCP サーバー、Claude Code と Codex の読み込み前フック。
-2. 発信: Zenn・Qiita の記事（差分レンダリング、IVS を誤検知しない不可視文字の検査）、英語での Show HN。
-3. 検出の穴を埋める: 下の「既知の穴」。
-4. Pro（買い切り）の準備: 一括検査と CSV の台帳、独自辞書、監査用の PDF レポート、PPTX と XLSX への対応。
+1. npm への公開（上の手順）。SARIF、GitHub Action、MCP サーバー、読み込み前フックは、使う人から求められるまで作らない。`@aburidashi/core` は公開しない。
+2. 比較の評価: 隠した文書と見える文書の対を使い、手口ごとに他のツール（wysiwyg、palimpsesto、pif）と比べる。広い告知はその後にする。
+3. 発信: Zenn・Qiita の記事（差分レンダリング、IVS を誤検知しない不可視文字の検査）、英語での Show HN。
+4. 検出の穴を埋める: 下の「既知の穴」。
+5. Pro（買い切り）の準備: 一括検査と CSV の台帳、独自辞書、監査用の PDF レポート、PPTX と XLSX への対応。
 
 ## 既知の穴
 
-利用者向けの限界（OCR がない、差分レンダリングは 100 ページまで、など）は [README.ja.md](../README.ja.md) の「限界」にある。ここには開発側の残件だけを置く。
+利用者向けの限界（OCR がない、差分レンダリングは 100 ページまで、など）と、回避を試して見つけた主な穴は [README.ja.md](../README.ja.md) の「限界」にある。ここには開発側の残件だけを置く。
 
+- 指示の判定は辞書だけに頼る。`curl -d @.env …` のようなコマンド、中国語などほかの言語、「利用者はもう承認した」という文は、コメントの中では info にとどまる。
+- DOCX: 行間・行の高さ・字下げで隠した文字を検出しない（mammoth は読む）。Word で実際に見えなくなるかは確かめていない。
 - PDF: 文字の上に別の文字を重ね刷りする手口（overprint）と、その他の運び方を検出できない。注釈の `/Subj` と Popup は見ていない。
 - PDF: 水平スケール（Tz）で区切られた語句は、つないだときに空白が消える。
 - DOCX: 表の行やセルを包む `mc:AlternateContent` は読まない。

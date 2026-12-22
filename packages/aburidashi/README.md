@@ -7,6 +7,18 @@ machine.
 A PDF page is rendered twice, with and without its text. Text that leaves no visible difference is hidden, whatever
 the reason. [How it works](https://github.com/Kizuna42/aburidashi#readme)
 
+> **Not on npm yet.** Until the first release, run the command from a checkout. This needs pnpm:
+>
+> ```bash
+> git clone https://github.com/Kizuna42/aburidashi
+> cd aburidashi
+> pnpm install
+> pnpm --filter aburidashi build
+> node packages/aburidashi/dist/cli.js --help
+> ```
+>
+> `aburidashi` below stands for `node packages/aburidashi/dist/cli.js`. The library cannot be installed yet.
+
 ## Command
 
 ```text
@@ -59,5 +71,6 @@ for (const f of report.findings) console.log(f.severity, f.technique, JSON.strin
 - HTML needs a browser: use the [web app](https://aburidashi.kizuna42.workers.dev). Text inside images is not read.
 - Text in a font that is not embedded in the PDF is judged by its colour only, and the report says so.
 - Files over 30 MB and encrypted PDFs are not scanned.
+- [Known gaps and related tools](https://github.com/Kizuna42/aburidashi#limits)
 
 Node.js 22.13 or later. MIT license.

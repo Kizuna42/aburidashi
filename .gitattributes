@@ -1,0 +1,2 @@
+# The samples are test input: a checkout on Windows must not change their line endings.
+apps/web/public/samples/** -text

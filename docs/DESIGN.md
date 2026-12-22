@@ -601,6 +601,9 @@ interface SampleEntry {
   arguments overflow the stack, and the scan then fails without any finding.
 - `pnpm e2e` — Playwright (Chromium) against `vite preview` with CSP: each sample's expectations from
   `manifest.json`, X-ray boxes present, zero external requests, screenshots.
+- `e2e/parity.spec.ts` scans each sample PDF and a CMYK page in Chromium and with the built command in Node, and
+  compares page, severity, technique, text and incomplete checks. Text in fonts that are not embedded is left out on
+  purpose: the hosts treat it differently (§2.1).
 - Chromium and npm need to run **outside** the agent sandbox on this machine (mach-port / TLS-proxy limits).
 - `packages/aburidashi` builds its bundle before its tests, because the scanner is a child process that needs built files.
   `test/pdfjs-contract.test.ts` checks the undocumented parts of pdf.js that the engine relies on (`recordedBBoxes`,
@@ -668,3 +671,26 @@ interface Run {
   notScanned: { extension: string; count: number }[];
 }
 ```
+
+### 9.3 CI and release
+
+`.github/workflows/ci.yml` runs on pull requests and on `main`; `release.yml` calls the same file on a tag.
+
+1. `verify`: lint, types, unit tests and build. It packs the package once (`pnpm pack`), records the SHA-256 and uploads the
+   tarball. On a pull request it then runs the recipe of the README with that tarball (`--since HEAD^1`), without the
+   samples and the test files of core. The E2E tests come last.
+2. `smoke` installs the tarball outside the workspace and runs `packages/aburidashi/test/smoke.mjs`: Ubuntu with Node 22.13.0
+   (the lowest version allowed) and 24, macOS and Windows with 24. The Ubuntu job repeats it in a slim container that has no
+   fonts and no network.
+3. `package` passes only if every `smoke` job passed. It has a fixed name, so it can be a required check beside `verify`.
+
+`release.yml` starts only on a pushed tag `v*`, never on a pull request.
+
+1. `preflight` stops unless the GitHub environment `npm` exists and has a required reviewer (a job that names a missing
+   environment would create it without protection). It also requires tag = package version = `ENGINE_VERSION`, and a package
+   README that no longer says "Not on npm yet".
+2. `ci` is the workflow above.
+3. `publish` runs in the environment `npm` with `id-token: write` and without a checkout. It compares the SHA-256 and runs
+   `npm stage publish`, with the tag `next` for a prerelease. There is no npm token: without a trust entry on npm for
+   `release.yml` and the environment `npm`, this step fails. A staged version becomes public when the owner approves it
+   with 2FA.
