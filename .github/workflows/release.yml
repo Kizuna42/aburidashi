@@ -1,0 +1,90 @@
+name: Release
+
+# A tag "v<version>" checks the package like CI and stages it on npm. A staged version is not public: the owner
+# approves it with 2FA. Until the owner has set up the "npm" environment, preflight fails and nothing is built. Until
+# npm has a trust entry for this file and that environment, npm refuses the last step: there is no token to use
+# instead. See docs/DESIGN.md §9.3.
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+concurrency:
+  group: release-npm
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read # to read the environment
+      contents: read
+    outputs:
+      dist-tag: ${{ steps.version.outputs.dist-tag }}
+    steps:
+      # A job that names a missing environment creates it, without any protection. So look before one does.
+      - name: Require the npm environment with a reviewer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          reviewers=$(gh api "repos/$GITHUB_REPOSITORY/environments/npm" \
+            --jq '[.protection_rules[] | select(.type == "required_reviewers")] | length')
+          test "$reviewers" -gt 0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Require one version everywhere
+        id: version
+        run: |
+          version=$(jq --raw-output .version packages/aburidashi/package.json)
+          engine=$(sed -n "s/^export const ENGINE_VERSION = '\(.*\)';$/\1/p" packages/core/src/version.ts)
+          echo "tag $GITHUB_REF_NAME, package $version, engine $engine"
+          test "$GITHUB_REF_NAME" = "v$version"
+          test "$engine" = "$version"
+          case $version in
+            *-*) echo "dist-tag=next" >> "$GITHUB_OUTPUT" ;;
+            *) echo "dist-tag=latest" >> "$GITHUB_OUTPUT" ;;
+          esac
+      - name: Require a README that is true after the release
+        run: |
+          if grep -in 'not on npm yet' packages/aburidashi/README.md; then
+            echo '::error::packages/aburidashi/README.md still says that the package is not on npm.'
+            exit 1
+          fi
+
+  ci:
+    needs: preflight
+    permissions:
+      contents: read
+    # actionlint does not know the "$/" form that zizmor proposes. Both name the file of the same commit.
+    uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository]
+
+  # No checkout and no build here: this job can get a token for npm, so it runs nothing from the repository.
+  publish:
+    needs: [preflight, ci]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: npm
+    permissions:
+      id-token: write # npm trusts this workflow instead of a token
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+          path: package
+      - name: Require the tarball that was checked
+        env:
+          SHA256: ${{ needs.ci.outputs.sha256 }}
+        run: echo "$SHA256  package/aburidashi.tgz" | sha256sum --check --strict
+      # Staging needs npm 11.15.0 or later. An exact version, without scripts: a lockfile would need a checkout.
+      - run: npm install --global --ignore-scripts npm@11.21.3 # zizmor: ignore[adhoc-packages]
+      - name: Stage the package for approval
+        env:
+          DIST_TAG: ${{ needs.preflight.outputs.dist-tag }}
+        run: npm stage publish ./package/aburidashi.tgz --ignore-scripts --access public --tag "$DIST_TAG"
