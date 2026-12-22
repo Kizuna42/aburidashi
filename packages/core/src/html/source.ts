@@ -44,6 +44,22 @@ const NAMED_ENTITIES: Record<string, string> = {
   quot: '"',
   apos: "'",
   nbsp: '\u{a0}',
+  // ASCII punctuation with a name can spell CSS in a style attribute ("display&colon;none").
+  tab: '\t',
+  newline: '\n',
+  colon: ':',
+  semi: ';',
+  comma: ',',
+  period: '.',
+  lpar: '(',
+  rpar: ')',
+  num: '#',
+  percnt: '%',
+  excl: '!',
+  sol: '/',
+  bsol: '\\',
+  ast: '*',
+  plus: '+',
 };
 
 /** Decodes numeric references and the handful of named entities that matter for reading text. */

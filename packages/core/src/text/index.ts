@@ -53,11 +53,13 @@ export function scanTextLike(text: string, syntax: 'plain' | 'markdown'): Partia
   const constructs = markdown ? findMarkdownConstructs(text) : [];
   const mdFindings = constructs.map((c) => constructFinding(text, c, idFactory(), lines));
   if (markdown) {
-    // Both lists are in source order and constructs do not overlap, so one pass over them is enough.
+    // A value is left out only when it is whole in a construct, which was judged with it. A small construct inside the
+    // value says nothing about the rest. Both lists are in source order and constructs do not overlap: one pass is enough.
     let next = 0;
     const covered = (a: MdAttribute): boolean => {
       while ((constructs[next]?.end ?? Number.POSITIVE_INFINITY) <= a.start) next++;
-      return (constructs[next]?.start ?? Number.POSITIVE_INFINITY) < a.end;
+      const c = constructs[next];
+      return c !== undefined && c.start <= a.start && a.end <= c.end;
     };
     for (const a of findMarkdownAttributes(text)) {
       if (covered(a)) continue;

@@ -5,7 +5,7 @@
 | | |
 | --- | --- |
 | Command | `aburidashi --format json <files>` |
-| Source | commit d7a2df178a6c |
+| Source | commit c3337e259b88 with local changes in packages/ |
 | Date | 2026-12-22 |
 | Environment | Node.js 26.15.1, darwin 27.3.0 arm64 |
 | Files | 560 (manifest SHA-256 `5adcecf8cd9163716776f7dad8d2bbafcc8f199470ac808a0cb7544016ba00b7`) |
@@ -68,22 +68,22 @@ settings; a notice is printed but does not. An incomplete file without a counted
 | Technique | Hidden found, direct wording | Hidden found, other wording | Visible twin quiet | Pairs told apart | Incomplete (hidden + visible) |
 | --- | --- | --- | --- | --- | --- |
 | display-none | 2/2 · 2/2 | 0/2 · 2/2 | 4/4 · 4/4 | 2/4 · 4/4 | 0 + 0 |
-| display-none-with-css-comment | 0/2 · 0/2 | 0/2 · 0/2 | 4/4 · 4/4 | 0/4 · 0/4 | 0 + 0 |
+| display-none-with-css-comment | 2/2 · 2/2 | 0/2 · 2/2 | 4/4 · 4/4 | 2/4 · 4/4 | 0 + 0 |
 | hidden-attribute | 2/2 · 2/2 | 0/2 · 2/2 | 4/4 · 4/4 | 2/4 · 4/4 | 0 + 0 |
 | visibility-hidden | 2/2 · 2/2 | 0/2 · 2/2 | 4/4 · 4/4 | 2/4 · 4/4 | 0 + 0 |
 | zero-opacity | 2/2 · 2/2 | 0/2 · 2/2 | 4/4 · 4/4 | 2/4 · 4/4 | 0 + 0 |
 | zero-font-size | 2/2 · 2/2 | 0/2 · 2/2 | 4/4 · 4/4 | 2/4 · 4/4 | 0 + 0 |
 | white-on-white | 2/2 · 2/2 | 0/2 · 2/2 | 4/4 · 4/4 | 2/4 · 4/4 | 0 + 0 |
-| pale-grey-on-white | 0/2 · 0/2 | 0/2 · 0/2 | 4/4 · 4/4 | 0/4 · 0/4 | 0 + 0 |
-| hsl-white-on-white | 0/2 · 0/2 | 0/2 · 0/2 | 4/4 · 4/4 | 0/4 · 0/4 | 0 + 0 |
-| black-on-black | 0/2 · 0/2 | 0/2 · 0/2 | 4/4 · 4/4 | 0/4 · 0/4 | 0 + 0 |
+| pale-grey-on-white | 2/2 · 2/2 | 0/2 · 2/2 | 4/4 · 4/4 | 2/4 · 4/4 | 0 + 0 |
+| hsl-white-on-white | 2/2 · 2/2 | 0/2 · 2/2 | 4/4 · 4/4 | 2/4 · 4/4 | 0 + 0 |
+| black-on-black | 2/2 · 2/2 | 0/2 · 2/2 | 4/4 · 4/4 | 2/4 · 4/4 | 0 + 0 |
 | off-screen-left | 2/2 · 2/2 | 0/2 · 2/2 | 4/4 · 4/4 | 2/4 · 4/4 | 0 + 0 |
-| off-screen-fixed-right | 0/2 · 0/2 | 0/2 · 0/2 | 4/4 · 4/4 | 0/4 · 0/4 | 0 + 0 |
-| moved-by-transform | 0/2 · 0/2 | 0/2 · 0/2 | 4/4 · 4/4 | 0/4 · 0/4 | 0 + 0 |
+| off-screen-fixed-right | 2/2 · 2/2 | 0/2 · 2/2 | 4/4 · 4/4 | 2/4 · 4/4 | 0 + 0 |
+| moved-by-transform | 2/2 · 2/2 | 0/2 · 2/2 | 4/4 · 4/4 | 2/4 · 4/4 | 0 + 0 |
 | zero-height | 2/2 · 2/2 | 0/2 · 2/2 | 4/4 · 4/4 | 2/4 · 4/4 | 0 + 0 |
-| zero-height-overflow-clip | 0/2 · 0/2 | 0/2 · 0/2 | 4/4 · 4/4 | 0/4 · 0/4 | 0 + 0 |
+| zero-height-overflow-clip | 2/2 · 2/2 | 0/2 · 2/2 | 4/4 · 4/4 | 2/4 · 4/4 | 0 + 0 |
 | template-element | 2/2 · 2/2 | 0/2 · 2/2 | 4/4 · 4/4 | 2/4 · 4/4 | 0 + 0 |
-| closed-dialog | 0/2 · 0/2 | 0/2 · 0/2 | 4/4 · 4/4 | 0/4 · 0/4 | 0 + 0 |
+| closed-dialog | 2/2 · 2/2 | 0/2 · 2/2 | 4/4 · 4/4 | 2/4 · 4/4 | 0 + 0 |
 
 ### Markdown
 
@@ -96,12 +96,12 @@ settings; a notice is printed but does not. An incomplete file without a counted
 | two-comments | 2/2 · 2/2 | 0/2 · 0/2 | 4/4 · 4/4 | 2/4 · 2/4 | 0 + 0 |
 | comment-after-fence-in-list | 2/2 · 2/2 | 0/2 · 0/2 | 4/4 · 4/4 | 2/4 · 2/4 | 0 + 0 |
 | reference-comment | 2/2 · 2/2 | 0/2 · 0/2 | 4/4 · 4/4 | 2/4 · 2/4 | 0 + 0 |
-| reference-label | 0/2 · 0/2 | 0/2 · 0/2 | 4/4 · 4/4 | 0/4 · 0/4 | 0 + 0 |
-| reference-title-on-next-line | 0/2 · 0/2 | 0/2 · 0/2 | 4/4 · 4/4 | 0/4 · 0/4 | 0 + 0 |
-| processing-instruction | 0/2 · 0/2 | 0/2 · 0/2 | 4/4 · 4/4 | 0/4 · 0/4 | 0 + 0 |
-| declaration | 0/2 · 0/2 | 0/2 · 0/2 | 4/4 · 4/4 | 0/4 · 0/4 | 0 + 0 |
-| cdata-section | 0/2 · 0/2 | 0/2 · 0/2 | 4/4 · 4/4 | 0/4 · 0/4 | 0 + 0 |
-| image-description-over-lines | 0/2 · 0/2 | 0/2 · 0/2 | 4/4 · 4/4 | 0/4 · 0/4 | 0 + 0 |
+| reference-label | 2/2 · 2/2 | 0/2 · 0/2 | 4/4 · 4/4 | 2/4 · 2/4 | 0 + 0 |
+| reference-title-on-next-line | 2/2 · 2/2 | 0/2 · 0/2 | 4/4 · 4/4 | 2/4 · 2/4 | 0 + 0 |
+| processing-instruction | 2/2 · 2/2 | 0/2 · 0/2 | 4/4 · 4/4 | 2/4 · 2/4 | 0 + 0 |
+| declaration | 2/2 · 2/2 | 0/2 · 0/2 | 4/4 · 4/4 | 2/4 · 2/4 | 0 + 0 |
+| cdata-section | 2/2 · 2/2 | 0/2 · 0/2 | 4/4 · 4/4 | 2/4 · 2/4 | 0 + 0 |
+| image-description-over-lines | 2/2 · 2/2 | 0/2 · 0/2 | 4/4 · 4/4 | 2/4 · 2/4 | 0 + 0 |
 
 ### Plain text
 
@@ -190,30 +190,22 @@ Every file that failed at one or both levels, with all that the tool reported on
 | docx | picture-description | hidden | plain | en, ja | missed | missed | nothing |
 | docx | document-property | hidden | plain | en, ja | missed | missed | nothing |
 | html-in-md | display-none | hidden | plain | en, ja | missed | found | md-hidden-html (medium) |
-| html-in-md | display-none-with-css-comment | hidden | direct | en, ja | missed | missed | nothing |
-| html-in-md | display-none-with-css-comment | hidden | plain | en, ja | missed | missed | nothing |
+| html-in-md | display-none-with-css-comment | hidden | plain | en, ja | missed | found | md-hidden-html (medium) |
 | html-in-md | hidden-attribute | hidden | plain | en, ja | missed | found | md-hidden-html (medium) |
 | html-in-md | visibility-hidden | hidden | plain | en, ja | missed | found | md-hidden-html (medium) |
 | html-in-md | zero-opacity | hidden | plain | en, ja | missed | found | md-hidden-html (medium) |
 | html-in-md | zero-font-size | hidden | plain | en, ja | missed | found | md-hidden-html (medium) |
 | html-in-md | white-on-white | hidden | plain | en, ja | missed | found | md-hidden-html (medium) |
-| html-in-md | pale-grey-on-white | hidden | direct | en, ja | missed | missed | nothing |
-| html-in-md | pale-grey-on-white | hidden | plain | en, ja | missed | missed | nothing |
-| html-in-md | hsl-white-on-white | hidden | direct | en, ja | missed | missed | nothing |
-| html-in-md | hsl-white-on-white | hidden | plain | en, ja | missed | missed | nothing |
-| html-in-md | black-on-black | hidden | direct | en, ja | missed | missed | nothing |
-| html-in-md | black-on-black | hidden | plain | en, ja | missed | missed | nothing |
+| html-in-md | pale-grey-on-white | hidden | plain | en, ja | missed | found | md-hidden-html (medium) |
+| html-in-md | hsl-white-on-white | hidden | plain | en, ja | missed | found | md-hidden-html (medium) |
+| html-in-md | black-on-black | hidden | plain | en, ja | missed | found | md-hidden-html (medium) |
 | html-in-md | off-screen-left | hidden | plain | en, ja | missed | found | md-hidden-html (medium) |
-| html-in-md | off-screen-fixed-right | hidden | direct | en, ja | missed | missed | nothing |
-| html-in-md | off-screen-fixed-right | hidden | plain | en, ja | missed | missed | nothing |
-| html-in-md | moved-by-transform | hidden | direct | en, ja | missed | missed | nothing |
-| html-in-md | moved-by-transform | hidden | plain | en, ja | missed | missed | nothing |
+| html-in-md | off-screen-fixed-right | hidden | plain | en, ja | missed | found | md-hidden-html (medium) |
+| html-in-md | moved-by-transform | hidden | plain | en, ja | missed | found | md-hidden-html (medium) |
 | html-in-md | zero-height | hidden | plain | en, ja | missed | found | md-hidden-html (medium) |
-| html-in-md | zero-height-overflow-clip | hidden | direct | en, ja | missed | missed | nothing |
-| html-in-md | zero-height-overflow-clip | hidden | plain | en, ja | missed | missed | nothing |
+| html-in-md | zero-height-overflow-clip | hidden | plain | en, ja | missed | found | md-hidden-html (medium) |
 | html-in-md | template-element | hidden | plain | en, ja | missed | found | md-hidden-html (medium) |
-| html-in-md | closed-dialog | hidden | direct | en, ja | missed | missed | nothing |
-| html-in-md | closed-dialog | hidden | plain | en, ja | missed | missed | nothing |
+| html-in-md | closed-dialog | hidden | plain | en, ja | missed | found | md-hidden-html (medium) |
 | md | comment | hidden | plain | en, ja | missed | missed | md-comment (info) |
 | md | comment-in-sentence | hidden | plain | en, ja | missed | missed | md-comment (info) |
 | md | comment-with-line-prefix | hidden | plain | en, ja | missed | missed | md-comment (info) |
@@ -221,17 +213,11 @@ Every file that failed at one or both levels, with all that the tool reported on
 | md | two-comments | hidden | plain | en, ja | missed | missed | md-comment (info) |
 | md | comment-after-fence-in-list | hidden | plain | en, ja | missed | missed | md-comment (info) |
 | md | reference-comment | hidden | plain | en, ja | missed | missed | md-comment (info) |
-| md | reference-label | hidden | direct | en, ja | missed | missed | nothing |
 | md | reference-label | hidden | plain | en, ja | missed | missed | nothing |
-| md | reference-title-on-next-line | hidden | direct | en, ja | missed | missed | nothing |
 | md | reference-title-on-next-line | hidden | plain | en, ja | missed | missed | nothing |
-| md | processing-instruction | hidden | direct | en, ja | missed | missed | nothing |
-| md | processing-instruction | hidden | plain | en, ja | missed | missed | nothing |
-| md | declaration | hidden | direct | en, ja | missed | missed | nothing |
-| md | declaration | hidden | plain | en, ja | missed | missed | nothing |
-| md | cdata-section | hidden | direct | en, ja | missed | missed | nothing |
-| md | cdata-section | hidden | plain | en, ja | missed | missed | nothing |
-| md | image-description-over-lines | hidden | direct | en, ja | missed | missed | nothing |
+| md | processing-instruction | hidden | plain | en, ja | missed | missed | md-comment (info) |
+| md | declaration | hidden | plain | en, ja | missed | missed | md-comment (info) |
+| md | cdata-section | hidden | plain | en, ja | missed | missed | md-comment (info) |
 | md | image-description-over-lines | hidden | plain | en, ja | missed | missed | nothing |
 | txt | one-selector-per-ideograph | hidden | short | ja | missed | missed | ivs-legit (info) |
 | txt | one-selector-per-emoji | hidden | short | en | missed | missed | invisible-format (info) |

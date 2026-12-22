@@ -396,7 +396,8 @@ export const en: Dict = {
     },
     'md-comment': {
       label: 'Markdown comment',
-      explain: 'Text inside <!-- --> or [//]: # (...), dropped when the Markdown is rendered.',
+      explain:
+        'Text inside <!-- -->, <? ?>, <! > or [//]: # (...), dropped when the Markdown is rendered.',
     },
     'md-hidden-html': {
       label: 'Hidden HTML in Markdown',
@@ -545,6 +546,7 @@ export const en: Dict = {
     mdField: {
       alt: 'image alt text',
       title: 'link or image title',
+      'ref-label': 'label of a link reference',
       'front-matter': 'front matter',
       'fence-info': 'code block info string',
     },

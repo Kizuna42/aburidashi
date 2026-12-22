@@ -432,18 +432,65 @@ size), all in CSS px.
 
 - `md-hidden-html` findings carry `computed-style` evidence with the same `{ property, value }` shape as HTML,
   so the UI formats both alike. Markdown is never rendered, so the values are the declared ones from the inline
-  `style` and attributes (`text/inline-html.ts`): `display: none` (`hidden` attribute, `<template>`,
-  `<script>`, `<style>`, or the style), `visibility`, `content-visibility`, `opacity` ≤ 0.01, `font-size` below
-  `minFontPx`, `color` transparent or near-white without a visible background, offsets ≤ −999 px
-  (`text-indent`, `left`, `top`, `margin-left`, `margin-top`), zero `clip` / `clip-path`, `transform: scale(0)`,
-  zero size with `overflow: hidden`. `aria-hidden` alone and `<details>` content are not hidden. Hiddenness is
-  `likely`.
+  `style` and attributes (`text/inline-html.ts`). Hiddenness is `likely`. What counts:
+  - `display: none` (the style, the `hidden` attribute, `<template>`, `<script>`, `<style>`, a `<dialog>` without `open`
+    unless its style sets another `display`), `visibility`, `content-visibility`, `opacity` ≤ 0.01, `font-size` below
+    `minFontPx`, zero `clip` / `clip-path`, zero size with `overflow: hidden` or `clip` on that axis. `aria-hidden` alone
+    and `<details>` content are not hidden.
+  - Off the page: `text-indent`, `left`, `top`, `margin-left`, `margin-top` ≤ −999 px (a margin only without padding that
+    makes up for it). To the right or down by an offset of a positioned box, `transform` or `translate`: ≥ 2000 px for a
+    `fixed` box, ≥ 5000 px for any other, because the page scrolls to it (a label over a tall picture). One viewport
+    counts as enough to the right, and down for a `fixed` box; it is taken as 1000 px. `right` and `bottom` count only
+    when the opposite side is not set. Declarations are added up per axis, so `left: 100%` with `translateX(-100%)` is on
+    screen. A scale ≤ 0.01. Lengths on SVG elements are units of the drawing and give no verdict.
+  - Zero size counts only when padding after the content and `min-width` / `min-height` leave less than 8 px of room.
+  - Colour: transparent text, or a contrast below `minContrast` with no channel more than 64 apart, so red on green is not
+    "the same colour". The background is the element's own or the nearest one around it (`style` or `bgcolor`), else a
+    white page. No verdict when either colour is unknown (a picture, also from the old `background` attribute, a gradient,
+    `var()`). `-webkit-text-fill-color` replaces `color`. A shadow or outline in a colour that stands out makes text
+    readable. With `background-clip: text` the background shows through letters that are not opaque. `<a href>`,
+    `<mark>` and form controls start from the browser's own colours. Parts of the element that set
+    readable colours of their own are left out, so one element can give several findings. Evidence is `color` (or
+    `-webkit-text-fill-color`), and
+    `background-color` when one is declared.
+  - Where an element ends (`ElementStack` in `text/elements.ts`): HTML's rules for end tags that may be left out (`li`,
+    `dt`, `dd`, table parts, `option`, `p` before a block), for closing tags out of reach, and for wrongly nested formatting
+    tags. The end of a Markdown quote or list item counts as the closing tag that Markdown writes for it. So it ends what was
+    opened inside, but not when a table, `<template>`, `<object>`, `<select>` or another scope boundary is open there (in a
+    list item also `ul` and `ol`), nor in an element with raw text (`<script>`, `<style>`, `<textarea>`, `<iframe>` …). Tags in
+    comments, code, raw text and attribute values do not count. Table parts outside a table are paired by name only. An
+    element that nothing ends hides all that follows, up to the next code block or comment block. Exceptions are `<p>` and
+    an element such as `<span>` in a Markdown paragraph: they end at a closing tag of their name in code, a comment or an
+    attribute, else at the next blank line. So does a `<script>`, `<style>`, `<template>` or `<dialog>` in a Markdown
+    paragraph that only its name hides and nothing closes: most often a sentence names the element, and GitHub prints
+    `<script>` and `<style>` as text. A finding goes on to the
+    end of every hidden element that starts in it. Colours also end at a `<p>` that
+    Markdown itself writes, but `<p hidden>` with a `</p>` after a blank line is still reported up to that `</p>`.
+  - Comments and text attributes inside a hidden element are judged together with its text, in one finding. When it holds
+    no other text, they are reported as they would be anywhere else.
+- `text/inline-css.ts` reads the `style` attribute as a browser does: character references, comments, escapes, strings,
+  shorthands (`inset`, `margin`, `padding`, `overflow`, `font`, `background`), logical names (left to right),
+  `!important`, and invalid values, which leave an earlier declaration in force. `parseCssColor` in `html/color.ts` knows
+  every absolute CSS colour syntax.
+- `<? … >`, `<! … >` and `<![CDATA[ … >` are comments to a browser (a "bogus comment", up to the first `>`), so they are
+  `md-comment` (`possible`) with construct `md-comment`. In a paragraph they count only with the closing marker that
+  CommonMark asks for. In an HTML block `</` before anything but a letter starts one too. An XML declaration and `<!doctype html>` are dropped.
 - `Location.line` / `column` are 1-based. **Columns count Unicode code points** (a tag character or an emoji is
   one column); LF, CRLF and a lone CR end a line (`unicode/lines.ts`, also used by `html/source.ts`).
-- Markdown values a renderer never shows — image alt, link and reference titles, front matter, fence info
-  strings and text attributes of inline HTML (`alt`, `title`, `aria-label`, `data-*` …) — are `metadata`
-  (`possible`) with `source` evidence `{ construct: 'md-attribute', field: 'alt' | 'title' | 'front-matter' |
-  'fence-info' | <attribute> }`, reported only with phrase hits or more than 200 characters.
+- Markdown values a renderer never shows — image alt, link and reference titles, labels of link reference definitions,
+  front matter, fence info strings and text attributes of inline HTML (`alt`, `title`, `aria-label`, `data-*` …) — are `metadata`
+  (`possible`) with `source` evidence `{ construct: 'md-attribute', field: 'alt' | 'title' | 'ref-label' |
+  'front-matter' | 'fence-info' | <attribute> }`, reported only with phrase hits or more than 200 characters. A label is
+  left out when the same words stand in brackets that a reader sees: `[label]`, `[label][]` or a link text, but not
+  `[text][label]` or `![label]`. A value is left out only when it lies whole in a comment or hidden element, which was
+  judged with it. Many READMEs have unused definitions, so an unused label is not a finding by itself.
+- A title or an image description ends where its paragraph does: at a blank line, heading, fence, list item, quote or HTML
+  block. Brackets in code spans, tags and autolinks do not count. A description over several lines needs a valid link
+  target after it.
+- HTML elements and bogus comments in indented code are shown as text and not reported, except behind a hidden element
+  that nothing ends. In a footnote (`[^1]: text`) code starts four columns further in, and four more in a list item there,
+  because GitHub reads lines indented by four columns as part of the note. An indented line right after a
+  definition is not indented code, because the definition is part of a paragraph.
 - Fenced code is visible, so comments and attributes in it are not reported. Blockquotes and list items are tracked
   as in CommonMark (`Containers` in `text/markdown.ts`): a fence inside one ends with it, before the first
   non-blank line indented less than the item's content. A fence that would run to the end of the document is not

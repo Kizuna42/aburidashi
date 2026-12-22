@@ -381,7 +381,7 @@ export const ja: Dict = {
     },
     'md-comment': {
       label: 'Markdown コメント',
-      explain: '<!-- --> や [//]: # (...) の中の文字です。表示では消えます。',
+      explain: '<!-- -->、<? ?>、<! >、[//]: # (...) の中の文字です。表示では消えます。',
     },
     'md-hidden-html': {
       label: 'Markdown 内の隠し HTML',
@@ -525,6 +525,7 @@ export const ja: Dict = {
     mdField: {
       alt: '画像の代替テキスト',
       title: 'リンク・画像のタイトル',
+      'ref-label': 'リンク参照のラベル',
       'front-matter': 'フロントマター',
       'fence-info': 'コードブロックの情報文字列',
     },
