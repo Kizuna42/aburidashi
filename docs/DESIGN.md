@@ -524,8 +524,8 @@ interface SampleEntry {
 ## 8. Testing
 
 - `pnpm --filter @aburidashi/core test` — Vitest: decoders round-trip, each detector golden + negative cases,
-  phrase rules (each rule's `example` must match; benign corpus must not; 20 KB of repeated input must finish in
-  under 1 s of CPU time), severity table, report schema.
+  phrase rules (each rule's `example` must match; benign corpus must not; 20 KB of repeated input, with and
+  without a Japanese character in front, must finish in under 1 s of CPU time), severity table, report schema.
 - `pnpm e2e` — Playwright (Chromium) against `vite preview` with CSP: each sample's expectations from
   `manifest.json`, X-ray boxes present, zero external requests, screenshots.
 - Chromium and npm need to run **outside** the agent sandbox on this machine (mach-port / TLS-proxy limits).
