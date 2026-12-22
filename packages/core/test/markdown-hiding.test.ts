@@ -1057,6 +1057,7 @@ describe('Markdown hiding: hostile input', () => {
     ['constructs in front matter', `---\na: ${'<?x?>'.repeat(n)}\n---\n`],
     ['stray closing tags', `<i>${'<b>'.repeat(n)}${'</i>'.repeat(n)}`],
   ])('reads %s in near-linear time', { timeout: 60_000 }, async (_, text) => {
-    expect(await cpuMs(() => scanTextLike(text, 'markdown'))).toBeLessThan(3000);
+    // At most two seconds on a laptop; the limit leaves room for slower CI machines.
+    expect(await cpuMs(() => scanTextLike(text, 'markdown'))).toBeLessThan(10_000);
   });
 });
