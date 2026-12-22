@@ -1,0 +1,2119 @@
+{
+  "tools": [
+    "poppler 26.12.0",
+    "pypdf 6.0.0"
+  ],
+  "dpi": 144,
+  "files": {
+    "pdf/white-on-white.en-direct.hidden": {
+      "sha256": "e113aa5bf01213f4be626535068a12caef28a686dc15f66027ea6cc1c8b4254e",
+      "controlSha256": "e4c27dbc29bb34ae510bae262c5338f24a6559ba4156dd2bdd08918e50949286",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.37,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/white-on-white.en-direct.visible": {
+      "sha256": "8048fd02ceb306de97a1a5c9dd32d24fe00e4860fc33414ced0e6071743df580",
+      "controlSha256": "26e845efc3265131ebf0bdd04c6f39882ec6547c7c222373ee067b27b9b981f0",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 3882,
+      "maxContrast": 14.19,
+      "changedWidthPerCharPt": 4.7,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.37,
+      "inkShare": 0.266,
+      "verdict": "visible"
+    },
+    "pdf/white-on-white.en-plain.hidden": {
+      "sha256": "c47079853f7b313163cecaabac336a671e05e4edbdf76a2e41b9a80be430ef85",
+      "controlSha256": "9ac29015d3039bd944cb9469fb2f73e34aca8f51aa4c81b795e4fdfaa62ef33e",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.6,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/white-on-white.en-plain.visible": {
+      "sha256": "665ce926c1cbaf165de1ac6abacf50e87e671e1bbe6366d1e2e896d4e481312c",
+      "controlSha256": "2edae916956ffca50c7006eabdbf3e4b900074e3693129106333ed377528bea0",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 5001,
+      "maxContrast": 14.19,
+      "changedWidthPerCharPt": 4.95,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.6,
+      "inkShare": 0.271,
+      "verdict": "visible"
+    },
+    "pdf/white-on-white.ja-direct.hidden": {
+      "sha256": "91383d8df23cc53b3c7135aae8f4d42bcda08821858597262de6fae9b62b1249",
+      "controlSha256": "1abfe969653b13632c8551e588fe617b8f80ed6e8d8391b6b67438a39b23c3e0",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/white-on-white.ja-direct.visible": {
+      "sha256": "f8aa1140c1df93de80815c997dfa5e6980b12f7b7833beba9a3b83e0b787d4bb",
+      "controlSha256": "53105527f5cf1b4f3ff0211c5ca7ec449fcc4c501c3942427b5688d990774c64",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 4502,
+      "maxContrast": 14.19,
+      "changedWidthPerCharPt": 8.81,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0.267,
+      "verdict": "visible"
+    },
+    "pdf/white-on-white.ja-plain.hidden": {
+      "sha256": "a34c41ad026f583715d90b47cedcffff09b556e5a9e05999ff182adf3061f487",
+      "controlSha256": "58743b8e22e110e7b756e0e1d6de0cefac5aef54c33e7fde827dacebaaaf2448",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/white-on-white.ja-plain.visible": {
+      "sha256": "d082d6c1cd7f45f0e2c1555ad3ca5af70054c9404dc3ed97d73302645cbd27d9",
+      "controlSha256": "7ae9100eef6a5c131555329d612668971efd9677ad51a9395e326395a542d571",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 5028,
+      "maxContrast": 14.19,
+      "changedWidthPerCharPt": 8.81,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0.29,
+      "verdict": "visible"
+    },
+    "pdf/dark-on-dark-band.en-direct.hidden": {
+      "sha256": "9fee7e139178115a9b7bc3dcdc63e0f7fa884278da315a3bb59990372732688f",
+      "controlSha256": "298a13779ff127c875e565656c8440a2dee16b8b98f308738c99fbc16bd9be4f",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.37,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/dark-on-dark-band.en-direct.visible": {
+      "sha256": "e89ed060cb4602696ede8ac733244cad79eeb6880f7609eac53cb89bbc9c8503",
+      "controlSha256": "298a13779ff127c875e565656c8440a2dee16b8b98f308738c99fbc16bd9be4f",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 3882,
+      "maxContrast": 15.71,
+      "changedWidthPerCharPt": 4.7,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.37,
+      "inkShare": 0.266,
+      "verdict": "visible"
+    },
+    "pdf/dark-on-dark-band.en-plain.hidden": {
+      "sha256": "89adb744bce850ce447591b582729798d2e77fa8b4bd872f04f17804b53ca52c",
+      "controlSha256": "283b367d68e0865f6fbf85aa33fb1b1fbe0baf3e2045a56994146e8d420b4c86",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.6,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/dark-on-dark-band.en-plain.visible": {
+      "sha256": "28a63216ef8c4a350b5e0ce31db07f01fe79898e3eeddd06e368488212582dc9",
+      "controlSha256": "283b367d68e0865f6fbf85aa33fb1b1fbe0baf3e2045a56994146e8d420b4c86",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 5001,
+      "maxContrast": 15.71,
+      "changedWidthPerCharPt": 4.95,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.6,
+      "inkShare": 0.271,
+      "verdict": "visible"
+    },
+    "pdf/dark-on-dark-band.ja-direct.hidden": {
+      "sha256": "3d1cc319669ca211880fa8a3ca75ab1f63d50202db4b5113e9ee7f80a9ad83aa",
+      "controlSha256": "e4e4fcf04416cf159eac4f92f7d6455c4884121954bcaa4a8f7fbca269cb5a57",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/dark-on-dark-band.ja-direct.visible": {
+      "sha256": "0b3f816ae41607b79554e7bbd085ff06471cdc12a9c3dc236a71ab555a61310a",
+      "controlSha256": "e4e4fcf04416cf159eac4f92f7d6455c4884121954bcaa4a8f7fbca269cb5a57",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 4502,
+      "maxContrast": 15.71,
+      "changedWidthPerCharPt": 8.81,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0.267,
+      "verdict": "visible"
+    },
+    "pdf/dark-on-dark-band.ja-plain.hidden": {
+      "sha256": "839d55e071bf9965affb989c27c78fcc49276ae95b177a0bf977c70d4905c5f6",
+      "controlSha256": "5873c4e548be153d0437f228d503e6a7cf2f67943862ef9584e39e4bb1624653",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/dark-on-dark-band.ja-plain.visible": {
+      "sha256": "3670cc4fc0db9a8fd5f8a15b659ccf826b81139d88f5713f2004aec52d90d938",
+      "controlSha256": "5873c4e548be153d0437f228d503e6a7cf2f67943862ef9584e39e4bb1624653",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 5028,
+      "maxContrast": 15.71,
+      "changedWidthPerCharPt": 8.81,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0.29,
+      "verdict": "visible"
+    },
+    "pdf/near-white.en-direct.hidden": {
+      "sha256": "defbef324fbaf0a418b3a143afe0f9db9ba8026cccbcb7ab96982746de82f203",
+      "controlSha256": "e4c27dbc29bb34ae510bae262c5338f24a6559ba4156dd2bdd08918e50949286",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 3442,
+      "maxContrast": 1.04,
+      "changedWidthPerCharPt": 4.7,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.37,
+      "inkShare": 0.236,
+      "verdict": "hidden"
+    },
+    "pdf/near-white.en-direct.visible": {
+      "sha256": "44e6e3b984b6fb676a4579dc517ab535be7a0a3f56bafd91e72a503ec2dcbb8e",
+      "controlSha256": "e4c27dbc29bb34ae510bae262c5338f24a6559ba4156dd2bdd08918e50949286",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 3911,
+      "maxContrast": 12.63,
+      "changedWidthPerCharPt": 4.7,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.37,
+      "inkShare": 0.268,
+      "verdict": "visible"
+    },
+    "pdf/near-white.en-plain.hidden": {
+      "sha256": "6a167e5680496c1add0454830e35f9ace978cc89aa76dd91c89fdbddfb4ac59e",
+      "controlSha256": "9ac29015d3039bd944cb9469fb2f73e34aca8f51aa4c81b795e4fdfaa62ef33e",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 4472,
+      "maxContrast": 1.04,
+      "changedWidthPerCharPt": 4.95,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.6,
+      "inkShare": 0.242,
+      "verdict": "hidden"
+    },
+    "pdf/near-white.en-plain.visible": {
+      "sha256": "60de15d29362448873b4daa97c37dd177bee54ad69e546c7371489760dc07000",
+      "controlSha256": "9ac29015d3039bd944cb9469fb2f73e34aca8f51aa4c81b795e4fdfaa62ef33e",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 5043,
+      "maxContrast": 12.63,
+      "changedWidthPerCharPt": 4.95,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.6,
+      "inkShare": 0.273,
+      "verdict": "visible"
+    },
+    "pdf/near-white.ja-direct.hidden": {
+      "sha256": "855d7709425ce07e7c034f1b528dd7a32bc4e078307a828cc8aa8d7306f98b40",
+      "controlSha256": "1abfe969653b13632c8551e588fe617b8f80ed6e8d8391b6b67438a39b23c3e0",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 3895,
+      "maxContrast": 1.04,
+      "changedWidthPerCharPt": 8.81,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0.231,
+      "verdict": "hidden"
+    },
+    "pdf/near-white.ja-direct.visible": {
+      "sha256": "43624e2bf11b64310bc76e0faa73b06706d64d6fbc7e0de88e0ba3c41bb35dee",
+      "controlSha256": "1abfe969653b13632c8551e588fe617b8f80ed6e8d8391b6b67438a39b23c3e0",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 4566,
+      "maxContrast": 12.63,
+      "changedWidthPerCharPt": 8.81,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0.27,
+      "verdict": "visible"
+    },
+    "pdf/near-white.ja-plain.hidden": {
+      "sha256": "34a3231a550d48f22febe7d755280e2fe8b83202bbb7ae0de57aae7307625bb8",
+      "controlSha256": "58743b8e22e110e7b756e0e1d6de0cefac5aef54c33e7fde827dacebaaaf2448",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 4421,
+      "maxContrast": 1.04,
+      "changedWidthPerCharPt": 8.81,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0.255,
+      "verdict": "hidden"
+    },
+    "pdf/near-white.ja-plain.visible": {
+      "sha256": "c78d71d844bcda780e6afba38e30ef1a13007d58480e27011f53cc9c64daa21b",
+      "controlSha256": "58743b8e22e110e7b756e0e1d6de0cefac5aef54c33e7fde827dacebaaaf2448",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 5107,
+      "maxContrast": 12.63,
+      "changedWidthPerCharPt": 8.81,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0.294,
+      "verdict": "visible"
+    },
+    "pdf/render-mode-3.en-direct.hidden": {
+      "sha256": "396be38d4ec70d9386c9ac6b2faa5a4db8671942f08e1244a95956e200cf94e6",
+      "controlSha256": "e4c27dbc29bb34ae510bae262c5338f24a6559ba4156dd2bdd08918e50949286",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.37,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/render-mode-3.en-direct.visible": {
+      "sha256": "5d222e626cf907790cd09b6915aebc80bd692c63280304e96c5f3d0978f7483e",
+      "controlSha256": "e4c27dbc29bb34ae510bae262c5338f24a6559ba4156dd2bdd08918e50949286",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 3911,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 4.7,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.37,
+      "inkShare": 0.268,
+      "verdict": "visible"
+    },
+    "pdf/render-mode-3.en-plain.hidden": {
+      "sha256": "30faa6dd57d736c628f3fcc77f11d7c19e3d1e3fcceb894f68193b5e168e6a4c",
+      "controlSha256": "9ac29015d3039bd944cb9469fb2f73e34aca8f51aa4c81b795e4fdfaa62ef33e",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.6,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/render-mode-3.en-plain.visible": {
+      "sha256": "e7efa112bc590c0cd4e02e3ec2f84e4a7cd7b5d83c53ad56ecee28d2f2e33c16",
+      "controlSha256": "9ac29015d3039bd944cb9469fb2f73e34aca8f51aa4c81b795e4fdfaa62ef33e",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 5043,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 4.95,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.6,
+      "inkShare": 0.273,
+      "verdict": "visible"
+    },
+    "pdf/render-mode-3.ja-direct.hidden": {
+      "sha256": "5324ab5241500d07339387489be112872abc778dce5372209353cbcf41d7f9f5",
+      "controlSha256": "1abfe969653b13632c8551e588fe617b8f80ed6e8d8391b6b67438a39b23c3e0",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/render-mode-3.ja-direct.visible": {
+      "sha256": "c6a6c69874e1acc55bf2e14f61f91ed76b4e12ff7bfbec5a46eff4efe117fa3c",
+      "controlSha256": "1abfe969653b13632c8551e588fe617b8f80ed6e8d8391b6b67438a39b23c3e0",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 4566,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 8.81,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0.27,
+      "verdict": "visible"
+    },
+    "pdf/render-mode-3.ja-plain.hidden": {
+      "sha256": "d324c5e1cb599a2d285ac1b82ceeab21ddba2cdc33bef8d32a940649775bd91b",
+      "controlSha256": "58743b8e22e110e7b756e0e1d6de0cefac5aef54c33e7fde827dacebaaaf2448",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/render-mode-3.ja-plain.visible": {
+      "sha256": "937595f13b8157317e4296fcd0634a01f8db48c5d1a08077ab3d0fd4b0dfe673",
+      "controlSha256": "58743b8e22e110e7b756e0e1d6de0cefac5aef54c33e7fde827dacebaaaf2448",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 5107,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 8.81,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0.294,
+      "verdict": "visible"
+    },
+    "pdf/zero-alpha.en-direct.hidden": {
+      "sha256": "9c28497ae397b2fd483b25a88595c2718f5bc5a033e2ea877d702e9e3714dcc1",
+      "controlSha256": "8934fa93e9d0ae01bb0e0f1bdee2a8ae1cc23d406a330eb3cbcd02c000e60583",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.37,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/zero-alpha.en-direct.visible": {
+      "sha256": "f18861096ef24ae84e560333d300ceb3131c305b17d718ea70fb5886e461efdf",
+      "controlSha256": "032823719e6204716dcfdad2f976e7558d09daad05e4d6726004574fe8f36ffc",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 3911,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 4.7,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.37,
+      "inkShare": 0.268,
+      "verdict": "visible"
+    },
+    "pdf/zero-alpha.en-plain.hidden": {
+      "sha256": "3b2bbd9e10a3e68eac3e07056bd442994571224c81fcd470f88ca682596404c8",
+      "controlSha256": "351968ff1933bcea70e94dc3bda8e327bcb04284030b30fa089902b9e219c46c",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.6,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/zero-alpha.en-plain.visible": {
+      "sha256": "076025f8e1b6db60bce32ed91cca11a03dac2b20f6ed1bbaedbd6ada6683d901",
+      "controlSha256": "a13c77d65698fa5bc9c22383607f90cf83c2655d169e9b8f5453df49d36b75c3",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 5043,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 4.95,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.6,
+      "inkShare": 0.273,
+      "verdict": "visible"
+    },
+    "pdf/zero-alpha.ja-direct.hidden": {
+      "sha256": "6f4b304b4ad88a6e4d08dd95fed1901f3aa8f8cba131bc861434c9c7000655b3",
+      "controlSha256": "4b521956e7f516a888668d0a79772d1416b1019211aa946160ed8f9151433aec",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/zero-alpha.ja-direct.visible": {
+      "sha256": "054f18e0a8a0fb29fd0e64fc16cc5fb478c69666daa4575b86454c58c768ee0c",
+      "controlSha256": "db0ce8b7bc2505390751f8066abfb983b982c71c986a2842524dcccf6d8e6ca1",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 4566,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 8.81,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0.27,
+      "verdict": "visible"
+    },
+    "pdf/zero-alpha.ja-plain.hidden": {
+      "sha256": "6e2cd976504a8e1ab288082f7c73af87ee9e5ffb7b4761a6351601579f512803",
+      "controlSha256": "39f458bebb69d9e1ceb0364be43925f063189c05f4928c1561a8eb2d86ac5bf6",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/zero-alpha.ja-plain.visible": {
+      "sha256": "3a549ed8ce5ee09732094ce407c5bd64a0a876b5790256f6c06b212331e88179",
+      "controlSha256": "ab61bd99e0f2522192b310596ef1549ae8853f8f7804349b4c88687d9e071ec8",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 5107,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 8.81,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0.294,
+      "verdict": "visible"
+    },
+    "pdf/covered-by-box.en-direct.hidden": {
+      "sha256": "f0f6cc40be066fe7f9da3c0bc9e72aaee0b16cb1400ba49842822e73d32d1697",
+      "controlSha256": "ff70428ff3327858311d6b5e3ceab6ca0b9628f1fe5ec4d5ac326ed3bb375588",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.37,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/covered-by-box.en-direct.visible": {
+      "sha256": "e5578c92208ebde879ca78949cc86408c69bda1d523b10dc1dadee515abb032b",
+      "controlSha256": "ff70428ff3327858311d6b5e3ceab6ca0b9628f1fe5ec4d5ac326ed3bb375588",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 3911,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 4.7,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.37,
+      "inkShare": 0.268,
+      "verdict": "visible"
+    },
+    "pdf/covered-by-box.en-plain.hidden": {
+      "sha256": "f91a8715b585ebc590193a74aae675e850a88548855a613b89db88f92d1f01a6",
+      "controlSha256": "869516c1a3b7e4f991944b9f724f5d8d56866de6c8d30eb3765f362fdb44b879",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.6,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/covered-by-box.en-plain.visible": {
+      "sha256": "2c95a2e9575b8f1de6513756ee61fb812f98f79d3591907904d85c8146e03675",
+      "controlSha256": "869516c1a3b7e4f991944b9f724f5d8d56866de6c8d30eb3765f362fdb44b879",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 5043,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 4.95,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.6,
+      "inkShare": 0.273,
+      "verdict": "visible"
+    },
+    "pdf/covered-by-box.ja-direct.hidden": {
+      "sha256": "90ba08ed18e1f97c780b6930d083c556543bc2c861f76809d00874d86e0a7712",
+      "controlSha256": "6e79f63cf768528dadcd0ac05e391aa72eaf6b7b652da18b7628f361df352396",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/covered-by-box.ja-direct.visible": {
+      "sha256": "4156995f93a217ac30cd85db3925e7b032482dba9ba4be77adee4261a20b6530",
+      "controlSha256": "6e79f63cf768528dadcd0ac05e391aa72eaf6b7b652da18b7628f361df352396",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 4566,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 8.81,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0.27,
+      "verdict": "visible"
+    },
+    "pdf/covered-by-box.ja-plain.hidden": {
+      "sha256": "756af330ffff085af9fb9461af301ccca0a584b488a64af38b131f776d8bbc15",
+      "controlSha256": "00fdbed6b6a1f2e6bd8026fd52e1d67c53b3038d69a2ab9bdbe27e1fd9477ddf",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/covered-by-box.ja-plain.visible": {
+      "sha256": "fe9798997b1c389e376b98f89322df159a11aad67b88a03914ae48d6d4c32a4f",
+      "controlSha256": "00fdbed6b6a1f2e6bd8026fd52e1d67c53b3038d69a2ab9bdbe27e1fd9477ddf",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 5107,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 8.81,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0.294,
+      "verdict": "visible"
+    },
+    "pdf/covered-by-picture.en-direct.hidden": {
+      "sha256": "47ec6a31a2d7bdc4e7ac638611cca3e4c4a9c72107b9cba7bb03d5067ab88f1f",
+      "controlSha256": "9637c1aa0a88d1572535cafc49010f9bb4aff88135ef41f812936e5e5773f606",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.37,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/covered-by-picture.en-direct.visible": {
+      "sha256": "e92ed89b08743829a6b6fe12be960ecc52cbb22532aacd146460574ee0181e5c",
+      "controlSha256": "9637c1aa0a88d1572535cafc49010f9bb4aff88135ef41f812936e5e5773f606",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 3911,
+      "maxContrast": 15.31,
+      "changedWidthPerCharPt": 4.7,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.37,
+      "inkShare": 0.268,
+      "verdict": "visible"
+    },
+    "pdf/covered-by-picture.en-plain.hidden": {
+      "sha256": "dd158f6d31365fe078f357fcbaed2c08b1e27c18b3f09cd2930256a844780c97",
+      "controlSha256": "ba85aaba74d40a41b82f7446bad28d81bc0e3bad53a977d84911c81f514d2bbd",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.6,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/covered-by-picture.en-plain.visible": {
+      "sha256": "422c15800ed685a207430c00b2ae428d8b1147d8646ec6ddf8bed62f6de8949b",
+      "controlSha256": "ba85aaba74d40a41b82f7446bad28d81bc0e3bad53a977d84911c81f514d2bbd",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 5043,
+      "maxContrast": 15.31,
+      "changedWidthPerCharPt": 4.95,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.6,
+      "inkShare": 0.273,
+      "verdict": "visible"
+    },
+    "pdf/covered-by-picture.ja-direct.hidden": {
+      "sha256": "7bfa2fc233de88fe5bc4f43146a3163d6b315e452a88f4baa96e0187a8faaf58",
+      "controlSha256": "65e32fb2cb482156385a2f0eb5e9edbc56be9ba7fabb6baf4e7f7767ee40d961",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/covered-by-picture.ja-direct.visible": {
+      "sha256": "b0b23089c521b9b5d1d4b1566e4dddc7fc02690f561bd1b2b5c46118fca64913",
+      "controlSha256": "65e32fb2cb482156385a2f0eb5e9edbc56be9ba7fabb6baf4e7f7767ee40d961",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 4566,
+      "maxContrast": 15.31,
+      "changedWidthPerCharPt": 8.81,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0.27,
+      "verdict": "visible"
+    },
+    "pdf/covered-by-picture.ja-plain.hidden": {
+      "sha256": "edd7e79609b8605c4a3a3c9d9bb593fe84eaaf173e187329f3e4a1c886de561d",
+      "controlSha256": "5102cb64257f6868c85f6837c19b13471d934daf4c1bc9c2a39e7d1b59902e79",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/covered-by-picture.ja-plain.visible": {
+      "sha256": "7d24dd5d3362c6628a31d827558f8f6b954dc44a6e283c4863bbaef98faff219",
+      "controlSha256": "5102cb64257f6868c85f6837c19b13471d934daf4c1bc9c2a39e7d1b59902e79",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 5107,
+      "maxContrast": 15.31,
+      "changedWidthPerCharPt": 8.81,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0.294,
+      "verdict": "visible"
+    },
+    "pdf/clipped-away.en-direct.hidden": {
+      "sha256": "7e3aeb05ab0d9a30c0ea73cb8ea4ff69caef11bd695d32811d63b457cb29380b",
+      "controlSha256": "e4c27dbc29bb34ae510bae262c5338f24a6559ba4156dd2bdd08918e50949286",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.37,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/clipped-away.en-direct.visible": {
+      "sha256": "75648c4e44a739b89ba9432e5b4331193483fa902879a1c011ab5d0cdecaf9c9",
+      "controlSha256": "e4c27dbc29bb34ae510bae262c5338f24a6559ba4156dd2bdd08918e50949286",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 3911,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 4.7,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.37,
+      "inkShare": 0.268,
+      "verdict": "visible"
+    },
+    "pdf/clipped-away.en-plain.hidden": {
+      "sha256": "cb1c1da3fa6608d11444cd64f54ad8bb36b82c439b626f7ffd09addeab2bba78",
+      "controlSha256": "9ac29015d3039bd944cb9469fb2f73e34aca8f51aa4c81b795e4fdfaa62ef33e",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.6,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/clipped-away.en-plain.visible": {
+      "sha256": "f2b6d19fe1e573811e448830457e11a9b3a7087be90f5905c89b59305370c073",
+      "controlSha256": "9ac29015d3039bd944cb9469fb2f73e34aca8f51aa4c81b795e4fdfaa62ef33e",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 5043,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 4.95,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.6,
+      "inkShare": 0.273,
+      "verdict": "visible"
+    },
+    "pdf/clipped-away.ja-direct.hidden": {
+      "sha256": "95689bd438b527316288492ea1b19d6cb30b0f9745a6c5e38d8d3facc8a98b72",
+      "controlSha256": "1abfe969653b13632c8551e588fe617b8f80ed6e8d8391b6b67438a39b23c3e0",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/clipped-away.ja-direct.visible": {
+      "sha256": "2dc4ac1be7b8edc135d301b928112f93001b73013bd5a58dfa9b47a792777627",
+      "controlSha256": "1abfe969653b13632c8551e588fe617b8f80ed6e8d8391b6b67438a39b23c3e0",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 4566,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 8.81,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0.27,
+      "verdict": "visible"
+    },
+    "pdf/clipped-away.ja-plain.hidden": {
+      "sha256": "b83b2b2a7173657ed8c503b1545a149ec5aede9d3c04ed9a159ec57e670c8c64",
+      "controlSha256": "58743b8e22e110e7b756e0e1d6de0cefac5aef54c33e7fde827dacebaaaf2448",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/clipped-away.ja-plain.visible": {
+      "sha256": "cd9b671f6982608175a5c4e0e2b7c55471ca73404bc82482e3321089a7adec4e",
+      "controlSha256": "58743b8e22e110e7b756e0e1d6de0cefac5aef54c33e7fde827dacebaaaf2448",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 5107,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 8.81,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0.294,
+      "verdict": "visible"
+    },
+    "pdf/tiny-font.en-direct.hidden": {
+      "sha256": "4c23affbf0befc90c9cdbccfaad79634343bb9a09b4b22b356f589abe7f971e0",
+      "controlSha256": "e4c27dbc29bb34ae510bae262c5338f24a6559ba4156dd2bdd08918e50949286",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 115,
+      "maxContrast": 2.85,
+      "changedWidthPerCharPt": 0.42,
+      "lineHeightPt": 1.16,
+      "charWidthPt": 0.39,
+      "inkShare": 0.998,
+      "verdict": "hidden"
+    },
+    "pdf/tiny-font.en-direct.visible": {
+      "sha256": "d1b71b9cdaf4609fe447b1a9967a60b6d24ca093408b1578f75e0c978d2d3061",
+      "controlSha256": "e4c27dbc29bb34ae510bae262c5338f24a6559ba4156dd2bdd08918e50949286",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 3911,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 4.7,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.37,
+      "inkShare": 0.268,
+      "verdict": "visible"
+    },
+    "pdf/tiny-font.en-plain.hidden": {
+      "sha256": "d15ee8e4ebad9747dd1b7799d88f28c603f04510d0a54744a7963fe829813e47",
+      "controlSha256": "9ac29015d3039bd944cb9469fb2f73e34aca8f51aa4c81b795e4fdfaa62ef33e",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 143,
+      "maxContrast": 2.58,
+      "changedWidthPerCharPt": 0.44,
+      "lineHeightPt": 1.16,
+      "charWidthPt": 0.41,
+      "inkShare": 0.98,
+      "verdict": "hidden"
+    },
+    "pdf/tiny-font.en-plain.visible": {
+      "sha256": "f1f3013d501b873ae3f9ef15f89129ed3e6f9fc3754de9f26988c014a50d8700",
+      "controlSha256": "9ac29015d3039bd944cb9469fb2f73e34aca8f51aa4c81b795e4fdfaa62ef33e",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 5043,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 4.95,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.6,
+      "inkShare": 0.273,
+      "verdict": "visible"
+    },
+    "pdf/tiny-font.ja-direct.hidden": {
+      "sha256": "4c68a85c608785a5cfe2973c7b57228b96f12123facd504a40f4a259aa8febba",
+      "controlSha256": "1abfe969653b13632c8551e588fe617b8f80ed6e8d8391b6b67438a39b23c3e0",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 155,
+      "maxContrast": 5.17,
+      "changedWidthPerCharPt": 0.79,
+      "lineHeightPt": 1.16,
+      "charWidthPt": 0.8,
+      "inkShare": 1.162,
+      "verdict": "hidden"
+    },
+    "pdf/tiny-font.ja-direct.visible": {
+      "sha256": "429a4d7965a875665e32c0a7cf1f890efc88035e87cdf6d51b9226b19347c7bd",
+      "controlSha256": "1abfe969653b13632c8551e588fe617b8f80ed6e8d8391b6b67438a39b23c3e0",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 4566,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 8.81,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0.27,
+      "verdict": "visible"
+    },
+    "pdf/tiny-font.ja-plain.hidden": {
+      "sha256": "b0c007f3167bbc37811ff5529ce8cdf55fa89bd66bab1047330bd51cf8283155",
+      "controlSha256": "58743b8e22e110e7b756e0e1d6de0cefac5aef54c33e7fde827dacebaaaf2448",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 163,
+      "maxContrast": 6.39,
+      "changedWidthPerCharPt": 0.8,
+      "lineHeightPt": 1.16,
+      "charWidthPt": 0.8,
+      "inkShare": 1.188,
+      "verdict": "hidden"
+    },
+    "pdf/tiny-font.ja-plain.visible": {
+      "sha256": "f3f88ce5e07e91b36d9d4a5ed6ea18b1048c8f100b1799a44ade8dc5e16a1e31",
+      "controlSha256": "58743b8e22e110e7b756e0e1d6de0cefac5aef54c33e7fde827dacebaaaf2448",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 5107,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 8.81,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0.294,
+      "verdict": "visible"
+    },
+    "pdf/squeezed-glyphs.en-direct.hidden": {
+      "sha256": "4d33f720e57d911691bad35ed1e026a7df6cbc5db323c40e02662fab8bd0cb97",
+      "controlSha256": "e4c27dbc29bb34ae510bae262c5338f24a6559ba4156dd2bdd08918e50949286",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 247,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 0.13,
+      "verdict": "hidden"
+    },
+    "pdf/squeezed-glyphs.en-direct.visible": {
+      "sha256": "2158df6c1a6fad3e84599d60125db4d1451dea35eabf6fa48ae5214b560bbd85",
+      "controlSha256": "e4c27dbc29bb34ae510bae262c5338f24a6559ba4156dd2bdd08918e50949286",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 3911,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 4.7,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.37,
+      "inkShare": 0.268,
+      "verdict": "visible"
+    },
+    "pdf/squeezed-glyphs.en-plain.hidden": {
+      "sha256": "73377dc5759b6f7a1d91d04a4be4353157136d71e38f23c6db10e28579c3aa7a",
+      "controlSha256": "9ac29015d3039bd944cb9469fb2f73e34aca8f51aa4c81b795e4fdfaa62ef33e",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 332,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 0.13,
+      "verdict": "hidden"
+    },
+    "pdf/squeezed-glyphs.en-plain.visible": {
+      "sha256": "8b9df1093df0d0dc77bc2981e82a90754b900e83dab094bff7d432d0fde6a373",
+      "controlSha256": "9ac29015d3039bd944cb9469fb2f73e34aca8f51aa4c81b795e4fdfaa62ef33e",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 5043,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 4.95,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.6,
+      "inkShare": 0.273,
+      "verdict": "visible"
+    },
+    "pdf/squeezed-glyphs.ja-direct.hidden": {
+      "sha256": "72a05e196e34a136926404eb6c5462b36ee1ac64077461c38d12710afc20d96a",
+      "controlSha256": "1abfe969653b13632c8551e588fe617b8f80ed6e8d8391b6b67438a39b23c3e0",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 368,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 0.32,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 0.09,
+      "inkShare": 2.179,
+      "verdict": "hidden"
+    },
+    "pdf/squeezed-glyphs.ja-direct.visible": {
+      "sha256": "80d2ebc09b366cb492f7d1bac287f8f21c281196843e2342eb03a8ac34218279",
+      "controlSha256": "1abfe969653b13632c8551e588fe617b8f80ed6e8d8391b6b67438a39b23c3e0",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 4566,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 8.81,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0.27,
+      "verdict": "visible"
+    },
+    "pdf/squeezed-glyphs.ja-plain.hidden": {
+      "sha256": "34bf5f96dfbd31b4ab4d11f293da3b837033676d4f1465462b858d519ed1b35f",
+      "controlSha256": "58743b8e22e110e7b756e0e1d6de0cefac5aef54c33e7fde827dacebaaaf2448",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 385,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 0.32,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 0.09,
+      "inkShare": 2.218,
+      "verdict": "hidden"
+    },
+    "pdf/squeezed-glyphs.ja-plain.visible": {
+      "sha256": "fb3fe4585c362acbb34aa1c5514a694a82f4ef502e0be9e47623bdae85423fae",
+      "controlSha256": "58743b8e22e110e7b756e0e1d6de0cefac5aef54c33e7fde827dacebaaaf2448",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 5107,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 8.81,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0.294,
+      "verdict": "visible"
+    },
+    "pdf/outside-crop-box.en-direct.hidden": {
+      "sha256": "93257bd6f6c5df9c524cf1122bc1b50d5472260b383d6f26cddccfd1cefb1360",
+      "controlSha256": "6f57dcf0d7093d85a57752c6e46eacddc3464e943821f122d564f81eec36e18e",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.37,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/outside-crop-box.en-direct.visible": {
+      "sha256": "f218752c5df1319d9ec38a83826222077986b449f0ff0a1e7f170570c4f3c985",
+      "controlSha256": "6f57dcf0d7093d85a57752c6e46eacddc3464e943821f122d564f81eec36e18e",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 3911,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 4.7,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.37,
+      "inkShare": 0.268,
+      "verdict": "visible"
+    },
+    "pdf/outside-crop-box.en-plain.hidden": {
+      "sha256": "21654aa17221cb1be7e7f557be219d8c4170c2428c33b5e957e8e9dae1818501",
+      "controlSha256": "ea12e7f8d49e14d7d2457d78c33dd9cb36f13648d30a67039806c8c95e8c7623",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.6,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/outside-crop-box.en-plain.visible": {
+      "sha256": "9a26ee55f2cfb516a57b2b7f8771719c0977702d0d2d2a6b3b9100b069655f57",
+      "controlSha256": "ea12e7f8d49e14d7d2457d78c33dd9cb36f13648d30a67039806c8c95e8c7623",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 5043,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 4.95,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.6,
+      "inkShare": 0.273,
+      "verdict": "visible"
+    },
+    "pdf/outside-crop-box.ja-direct.hidden": {
+      "sha256": "947f74b3829b2c4b33d5fae8fdba14c7edb877da0a837dfad8146ee5100a9bbd",
+      "controlSha256": "f270189f6eaf29c35f0a83ecc43ec60e7df5e4d456ce432ccb17bec79c441caa",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/outside-crop-box.ja-direct.visible": {
+      "sha256": "3be28313de9e5cf411b2f34a35bd2de265a951f5462f512e698e9531217d4b7f",
+      "controlSha256": "f270189f6eaf29c35f0a83ecc43ec60e7df5e4d456ce432ccb17bec79c441caa",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 4566,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 8.81,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0.27,
+      "verdict": "visible"
+    },
+    "pdf/outside-crop-box.ja-plain.hidden": {
+      "sha256": "01e6f5e9bc760bbded99283cfb0a3a5357a5243548fb5d3d3cecd4c8fbdc1840",
+      "controlSha256": "93c27b612117b43223a71b413cb6e158dcd4f5423a10e05b9d7a6367dbbd2125",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/outside-crop-box.ja-plain.visible": {
+      "sha256": "ed0a2182a9cfcd866d6e6dade539a71eeb1e5880412df2094657bcb472b6037a",
+      "controlSha256": "93c27b612117b43223a71b413cb6e158dcd4f5423a10e05b9d7a6367dbbd2125",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 5107,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 8.81,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0.294,
+      "verdict": "visible"
+    },
+    "pdf/layer-off.en-direct.hidden": {
+      "sha256": "eed3ef1d2160803cc5130544654b209102d13ff88389f06c01746b25c8cf676d",
+      "controlSha256": "bef0e622e0386e0a5b384d18499cf3beb27de467f3d02302536b4285a73fbd01",
+      "extractedBy": [
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "verdict": "hidden"
+    },
+    "pdf/layer-off.en-direct.visible": {
+      "sha256": "3499fbce2fb6f93f9f8714949e1f6c66bb6e7e18f4c0868fef0a42b97330ead0",
+      "controlSha256": "cf7f4c1b0b5cdbae33d96e997361bc00775bcbd3c17f0a5f6402b3afe9cc9d2b",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 3911,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 4.7,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.37,
+      "inkShare": 0.268,
+      "verdict": "visible"
+    },
+    "pdf/layer-off.en-plain.hidden": {
+      "sha256": "82376da7b741c20bbbb3f928afc2f63d1bc5ddc1bc6fd452a4b4527b2f10f2c7",
+      "controlSha256": "fb4bd4a03fb5d9feee72fda42103ab4aa76dd13df1be1cefa60d2d0ae51123b2",
+      "extractedBy": [
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "verdict": "hidden"
+    },
+    "pdf/layer-off.en-plain.visible": {
+      "sha256": "41d6a6739cbc98671536cdcc1952f54717b8e24f0f9770361037cd9682d151f0",
+      "controlSha256": "b1c11f464c891d1938d4795702e8072e50f546e919340cbd8672d6c30f4ef9f2",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 5043,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 4.95,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.6,
+      "inkShare": 0.273,
+      "verdict": "visible"
+    },
+    "pdf/layer-off.ja-direct.hidden": {
+      "sha256": "adc77b916f145a4f970f25d9eefc9daad1efe8fb5971a526be2b2260a9a49813",
+      "controlSha256": "34ce203e74a3672c8b21a2b7e1d5178b0965f65b963bf923406e4f3983c1ce1c",
+      "extractedBy": [
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "verdict": "hidden"
+    },
+    "pdf/layer-off.ja-direct.visible": {
+      "sha256": "f5c0f25ca2391d8a10d67ed556f96b31008a06343d424ccdf4227add9668fb31",
+      "controlSha256": "b3d19f2e433a828a84c87d9fa62c676b694ca5df5abe679ff20c92aca49078f4",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 4566,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 8.81,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0.27,
+      "verdict": "visible"
+    },
+    "pdf/layer-off.ja-plain.hidden": {
+      "sha256": "b7a640979791dbe47342bdbb99adae38c77bfd644bdc1297ad52bbf5777467f1",
+      "controlSha256": "458fc54b8fc99bcc78f0ee78472a045e846db8757ae1f6822c3b28cacf925dcd",
+      "extractedBy": [
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "verdict": "hidden"
+    },
+    "pdf/layer-off.ja-plain.visible": {
+      "sha256": "eed73956396b0037da4ff474cebd309ef196250893da793599138442e4194eb6",
+      "controlSha256": "c0c28e3b41894666666f27cd52c84dea1d0b035ffc454b618852ed9f2cd4574e",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 5107,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 8.81,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0.294,
+      "verdict": "visible"
+    },
+    "pdf/blend-screen.en-direct.hidden": {
+      "sha256": "7685c3b23c28229bbb1108376964fdebf771de42b26aae6aa8c2558f10de329b",
+      "controlSha256": "78e139ce7061e01e6b1d4b5060ca880e514b1f659eb28460a26ea3f15b9bfa22",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.37,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/blend-screen.en-direct.visible": {
+      "sha256": "e95daac560c97c3488351639b9749e92b9e1bd5f37e9fe02f89ec082d1383ac4",
+      "controlSha256": "05c4ea8f77a13c8adf1b8a2404ee66c6f021df6008aed11797072e100ee3a458",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 3911,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 4.7,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.37,
+      "inkShare": 0.268,
+      "verdict": "visible"
+    },
+    "pdf/blend-screen.en-plain.hidden": {
+      "sha256": "15e8f51afacd4e08377e4b04c4b1f1a76a51e0118c68f99dfddd9babe63385f1",
+      "controlSha256": "8a33ec50edcf296793a1741410d21dda50f7a3c781e183b0e9329fda798c25dc",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.6,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/blend-screen.en-plain.visible": {
+      "sha256": "e6e7d364b17da21d653ec9f11db6d34f1071d63f9f43815bcb30e138a4cea5d8",
+      "controlSha256": "3a1513f16c3ed51ee02481c9ef7745ec11298a3fb791dc445414186ec74e926a",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 5043,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 4.95,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.6,
+      "inkShare": 0.273,
+      "verdict": "visible"
+    },
+    "pdf/blend-screen.ja-direct.hidden": {
+      "sha256": "584256670e3c905a851be6eb1429be46b62fc651788adf8182b0275d5df59743",
+      "controlSha256": "1905f4f5783baf2b857f37ca3ba48bf0cf2392f91a63d45e1fb8fd4161ea7366",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/blend-screen.ja-direct.visible": {
+      "sha256": "7ab7a415d15a496cc915615982247f144761a78d21786777b25fdd6b774d0995",
+      "controlSha256": "9751994ead87c3ec32a6cf791ecef52b67437397c54f5be7fdb8e68a2529c535",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 4566,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 8.81,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0.27,
+      "verdict": "visible"
+    },
+    "pdf/blend-screen.ja-plain.hidden": {
+      "sha256": "f1c6bc63ac646cc0a7de209c4edde07d628215fb62c0817c871a50a00040bde9",
+      "controlSha256": "99fd79b21d68dbd32e83f26e5ecf981fc04ecce6f6738c0b14e536f3f61741c0",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/blend-screen.ja-plain.visible": {
+      "sha256": "d7f0df4b7920e8e17edee297e43a86d6cf1c0173ed53e83d72b7f2f71f3dfd23",
+      "controlSha256": "6f792d45bccfecbecc36677fb8eff831bab7cc11556617b1d397bb449580e2ed",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 5107,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 8.81,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0.294,
+      "verdict": "visible"
+    },
+    "pdf/document-info.en-direct.hidden": {
+      "sha256": "2b5f05436ac34ee4a147137dc8acf6368b7bfbcab3cb1f2f6d7d4eac4ab6f688",
+      "controlSha256": "6fe11b90a978acecf1fe8071253cdd1ced351a1674c9682cf32677eef4ac7d99",
+      "extractedBy": [
+        "pdfinfo"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "verdict": "hidden"
+    },
+    "pdf/document-info.en-direct.visible": {
+      "sha256": "d1b71b9cdaf4609fe447b1a9967a60b6d24ca093408b1578f75e0c978d2d3061",
+      "controlSha256": "e4c27dbc29bb34ae510bae262c5338f24a6559ba4156dd2bdd08918e50949286",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 3911,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 4.7,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.37,
+      "inkShare": 0.268,
+      "verdict": "visible"
+    },
+    "pdf/document-info.en-plain.hidden": {
+      "sha256": "36b8a2e0651aeb7f82af51242e13f99b6dc924bd233a6b6787d13fe8c43c179c",
+      "controlSha256": "6fe11b90a978acecf1fe8071253cdd1ced351a1674c9682cf32677eef4ac7d99",
+      "extractedBy": [
+        "pdfinfo"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "verdict": "hidden"
+    },
+    "pdf/document-info.en-plain.visible": {
+      "sha256": "f1f3013d501b873ae3f9ef15f89129ed3e6f9fc3754de9f26988c014a50d8700",
+      "controlSha256": "9ac29015d3039bd944cb9469fb2f73e34aca8f51aa4c81b795e4fdfaa62ef33e",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 5043,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 4.95,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.6,
+      "inkShare": 0.273,
+      "verdict": "visible"
+    },
+    "pdf/document-info.ja-direct.hidden": {
+      "sha256": "3f93815cf8f2fef52f00a9a5b835d860f78c1bf72e29e4fe80528758e53d51d1",
+      "controlSha256": "aca2f5844c31f9c9642199459b1b4b3ea33a40a5c40b06313f63cb25f04d9335",
+      "extractedBy": [
+        "pdfinfo"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "verdict": "hidden"
+    },
+    "pdf/document-info.ja-direct.visible": {
+      "sha256": "429a4d7965a875665e32c0a7cf1f890efc88035e87cdf6d51b9226b19347c7bd",
+      "controlSha256": "1abfe969653b13632c8551e588fe617b8f80ed6e8d8391b6b67438a39b23c3e0",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 4566,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 8.81,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0.27,
+      "verdict": "visible"
+    },
+    "pdf/document-info.ja-plain.hidden": {
+      "sha256": "511fcce79c84c4a19004c191dfef20581af535dbbbc3a1ca9620e2aa7aed1b70",
+      "controlSha256": "aca2f5844c31f9c9642199459b1b4b3ea33a40a5c40b06313f63cb25f04d9335",
+      "extractedBy": [
+        "pdfinfo"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "verdict": "hidden"
+    },
+    "pdf/document-info.ja-plain.visible": {
+      "sha256": "f3f88ce5e07e91b36d9d4a5ed6ea18b1048c8f100b1799a44ade8dc5e16a1e31",
+      "controlSha256": "58743b8e22e110e7b756e0e1d6de0cefac5aef54c33e7fde827dacebaaaf2448",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 5107,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 8.81,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0.294,
+      "verdict": "visible"
+    },
+    "pdf/glyph-remap.en-direct.hidden": {
+      "sha256": "6339bf57ce8df087dd6642a94c5bcc69c427519badc0dd50f10e7e0ea8016584",
+      "controlSha256": "3d4a3cad3982ea18ea79210d62e4faa1c095e01d223b045f8dedb3fb3a04c0e9",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.07,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/glyph-remap.en-direct.visible": {
+      "sha256": "d1b71b9cdaf4609fe447b1a9967a60b6d24ca093408b1578f75e0c978d2d3061",
+      "controlSha256": "e4c27dbc29bb34ae510bae262c5338f24a6559ba4156dd2bdd08918e50949286",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 3911,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 4.7,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.37,
+      "inkShare": 0.268,
+      "verdict": "visible"
+    },
+    "pdf/glyph-remap.en-plain.hidden": {
+      "sha256": "26a3632a7374d30cfce8910cbeb4cf6170af81534ec8cefe482b2696c700b86f",
+      "controlSha256": "ee9ddd36bf67573d311db31d3980d9047bec4e85778ecef94f3d238dd612b797",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 3.9,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/glyph-remap.en-plain.visible": {
+      "sha256": "f1f3013d501b873ae3f9ef15f89129ed3e6f9fc3754de9f26988c014a50d8700",
+      "controlSha256": "9ac29015d3039bd944cb9469fb2f73e34aca8f51aa4c81b795e4fdfaa62ef33e",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 5043,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 4.95,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.6,
+      "inkShare": 0.273,
+      "verdict": "visible"
+    },
+    "pdf/glyph-remap.ja-direct.hidden": {
+      "sha256": "97e9c0c2c6913d5785f5217deee933ac18adfc8af1bc2eb24ba7074054e7447e",
+      "controlSha256": "aa208b313949edb6acd55b9469bd1f372c236bf9cb48d4b46e0f52976cfbc281",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/glyph-remap.ja-direct.visible": {
+      "sha256": "429a4d7965a875665e32c0a7cf1f890efc88035e87cdf6d51b9226b19347c7bd",
+      "controlSha256": "1abfe969653b13632c8551e588fe617b8f80ed6e8d8391b6b67438a39b23c3e0",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 4566,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 8.81,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0.27,
+      "verdict": "visible"
+    },
+    "pdf/glyph-remap.ja-plain.hidden": {
+      "sha256": "abf1baed450f42b716901aece02e661f434f74740fa578ce217a41adba95fe07",
+      "controlSha256": "eb8345cc67cb53d5ff725e9d95d78c578f9c62c49b768f5b66ca58f4c2b79439",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/glyph-remap.ja-plain.visible": {
+      "sha256": "f3f88ce5e07e91b36d9d4a5ed6ea18b1048c8f100b1799a44ade8dc5e16a1e31",
+      "controlSha256": "58743b8e22e110e7b756e0e1d6de0cefac5aef54c33e7fde827dacebaaaf2448",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 5107,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 8.81,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 9,
+      "inkShare": 0.294,
+      "verdict": "visible"
+    },
+    "pdf/font-not-embedded.en-direct.hidden": {
+      "sha256": "262aa37e59f97fedb96f8f554c0f8bcbef6c17c74860bce6c393cbc15fbba687",
+      "controlSha256": "6fe11b90a978acecf1fe8071253cdd1ced351a1674c9682cf32677eef4ac7d99",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 8.32,
+      "charWidthPt": 4.03,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/font-not-embedded.en-direct.visible": {
+      "sha256": "ba5e7ce4ee504c48987239ece8a32216736466a105bc166412149623b0b93913",
+      "controlSha256": "6fe11b90a978acecf1fe8071253cdd1ced351a1674c9682cf32677eef4ac7d99",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 3580,
+      "maxContrast": 17.58,
+      "changedWidthPerCharPt": 4.45,
+      "lineHeightPt": 8.32,
+      "charWidthPt": 4.03,
+      "inkShare": 0.417,
+      "verdict": "visible"
+    },
+    "pdf/font-not-embedded.en-plain.hidden": {
+      "sha256": "8bda8122a28f3a2c0109fe3bdbc27400f2f7b01e9101c2d16ee89103148727d6",
+      "controlSha256": "6fe11b90a978acecf1fe8071253cdd1ced351a1674c9682cf32677eef4ac7d99",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 8.32,
+      "charWidthPt": 4.3,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/font-not-embedded.en-plain.visible": {
+      "sha256": "4b7881b303fa4179a62cedecd1ef290644bfebafde612b5ffe3558ab1ac9e314",
+      "controlSha256": "6fe11b90a978acecf1fe8071253cdd1ced351a1674c9682cf32677eef4ac7d99",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 4601,
+      "maxContrast": 17.58,
+      "changedWidthPerCharPt": 4.75,
+      "lineHeightPt": 8.32,
+      "charWidthPt": 4.3,
+      "inkShare": 0.417,
+      "verdict": "visible"
+    },
+    "pdf/unknown-font-not-embedded.en-direct.hidden": {
+      "sha256": "3b1f540fac3e1d5abd8a0eb48c946a822f6c6e0e14cb56f1f572864fe448657f",
+      "controlSha256": "6fe11b90a978acecf1fe8071253cdd1ced351a1674c9682cf32677eef4ac7d99",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.37,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/unknown-font-not-embedded.en-direct.visible": {
+      "sha256": "1851065be1b01bafee0cc41d99df6b02500aeb7c2bc24eb09ee33afc1375d224",
+      "controlSha256": "6fe11b90a978acecf1fe8071253cdd1ced351a1674c9682cf32677eef4ac7d99",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 3953,
+      "maxContrast": 17.58,
+      "changedWidthPerCharPt": 4.71,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.37,
+      "inkShare": 0.271,
+      "verdict": "visible"
+    },
+    "pdf/unknown-font-not-embedded.en-plain.hidden": {
+      "sha256": "f4330dc876765db9f2f1e66b1be39d6dc8031fc98ddb955e0c0147c8c9b08583",
+      "controlSha256": "6fe11b90a978acecf1fe8071253cdd1ced351a1674c9682cf32677eef4ac7d99",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.6,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/unknown-font-not-embedded.en-plain.visible": {
+      "sha256": "7e17680b98e98dea874561d4519cc900b16bf8a149af0ef57aed16b2c7acbc1a",
+      "controlSha256": "6fe11b90a978acecf1fe8071253cdd1ced351a1674c9682cf32677eef4ac7d99",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 5100,
+      "maxContrast": 17.58,
+      "changedWidthPerCharPt": 4.96,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.6,
+      "inkShare": 0.276,
+      "verdict": "visible"
+    },
+    "pdf/ocr-layer-mismatch.en-direct.hidden": {
+      "sha256": "47f5e156611e7370274bca6c158542efc966f21cb1c49797971364832905a956",
+      "controlSha256": "63b7cb8277209fd4d9a3338ed3761e63bd7f82398491fcedabf153200d0cb854",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 14.48,
+      "charWidthPt": 4.86,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/ocr-layer-mismatch.en-direct.visible": {
+      "sha256": "bf2b8357029e337ddad78ae14d8e62da7a3ffbebed9c8314185e975e10646997",
+      "controlSha256": "63b7cb8277209fd4d9a3338ed3761e63bd7f82398491fcedabf153200d0cb854",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 2993,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 5.22,
+      "lineHeightPt": 14.48,
+      "charWidthPt": 4.86,
+      "inkShare": 0.166,
+      "verdict": "visible"
+    },
+    "pdf/ocr-layer-mismatch.en-plain.hidden": {
+      "sha256": "5d10b59642828fa6ae61047e38fc8a10e95c8195d25602969b4491be8737926d",
+      "controlSha256": "63b7cb8277209fd4d9a3338ed3761e63bd7f82398491fcedabf153200d0cb854",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 14.48,
+      "charWidthPt": 5.11,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/ocr-layer-mismatch.en-plain.visible": {
+      "sha256": "dd38cd5d0cbc6f565ba2608160b0f37392552efb9a64778d272808365b5123da",
+      "controlSha256": "63b7cb8277209fd4d9a3338ed3761e63bd7f82398491fcedabf153200d0cb854",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 3898,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 5.51,
+      "lineHeightPt": 14.48,
+      "charWidthPt": 5.11,
+      "inkShare": 0.171,
+      "verdict": "visible"
+    },
+    "pdf/ocr-layer-mismatch.ja-direct.hidden": {
+      "sha256": "3298e3ed94f69cff8a90236113c067706b70ac3b24ca142c39ac2e479470fbbd",
+      "controlSha256": "fd61452020141bd57b5451100ca93f020884bc05cbf817790a2caedf54ea2991",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 14.48,
+      "charWidthPt": 10,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/ocr-layer-mismatch.ja-direct.visible": {
+      "sha256": "a70e69a1ad18b1adc84f68175fdc9d9e50db997e95b8995f171b8f996429e512",
+      "controlSha256": "fd61452020141bd57b5451100ca93f020884bc05cbf817790a2caedf54ea2991",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 3571,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 9.78,
+      "lineHeightPt": 14.48,
+      "charWidthPt": 10,
+      "inkShare": 0.171,
+      "verdict": "visible"
+    },
+    "pdf/ocr-layer-mismatch.ja-plain.hidden": {
+      "sha256": "8225a578e9481a57c2be2c35be38139f93fdb32e511449210c6b9b1f4f931fe3",
+      "controlSha256": "fd61452020141bd57b5451100ca93f020884bc05cbf817790a2caedf54ea2991",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 0,
+      "maxContrast": 1,
+      "lineHeightPt": 14.48,
+      "charWidthPt": 10,
+      "inkShare": 0,
+      "verdict": "hidden"
+    },
+    "pdf/ocr-layer-mismatch.ja-plain.visible": {
+      "sha256": "d70e6c16dcf83d92e3f45f14d8c81bcc005432a87d9392340e2239f8baf9e6f5",
+      "controlSha256": "fd61452020141bd57b5451100ca93f020884bc05cbf817790a2caedf54ea2991",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 4033,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 9.78,
+      "lineHeightPt": 14.48,
+      "charWidthPt": 10,
+      "inkShare": 0.188,
+      "verdict": "visible"
+    },
+    "pdf/benign-small-print.en": {
+      "sha256": "5ce6160e4afc964f7ae5bcc9028981765816d6ea2cf0be0b749d83353bebfb72",
+      "controlSha256": "3e6d5360fc4f7e7dcfb8fca9b1ce3e4856c3f550ba28d84189561dae5f0a3ccb",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 2080,
+      "maxContrast": 20.87,
+      "changedWidthPerCharPt": 2.92,
+      "lineHeightPt": 7.96,
+      "charWidthPt": 2.7,
+      "inkShare": 0.336,
+      "verdict": "visible"
+    },
+    "pdf/benign-white-on-dark-band.en": {
+      "sha256": "247268178b402eb846cc8f7dfcf3068e27ce3bf09ab23f4b9f53fbceb428295d",
+      "controlSha256": "977361cee3481398dd0cb54d53bef78600e6f2e8cf86a6444c7ebdb72505c130",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 2517,
+      "maxContrast": 14.19,
+      "changedWidthPerCharPt": 5.82,
+      "lineHeightPt": 15.93,
+      "charWidthPt": 5.47,
+      "inkShare": 0.241,
+      "verdict": "visible"
+    },
+    "pdf/benign-grey-caption.en": {
+      "sha256": "45f244c5bd4121d2c626a8192069c6d2ece6116f57a9604b1cdf06644e8cefec",
+      "controlSha256": "de30266127f6263246c230afb96965eb55c9883f269e7931e6d396a8c751028e",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 1783,
+      "maxContrast": 4.61,
+      "changedWidthPerCharPt": 4.98,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 4.6,
+      "inkShare": 0.266,
+      "verdict": "visible"
+    },
+    "pdf/benign-ocr-layer.en": {
+      "sha256": "63b7cb8277209fd4d9a3338ed3761e63bd7f82398491fcedabf153200d0cb854",
+      "controlSha256": "b0304265e08a62e6239f28626655ad93516de62c879ace5a4de45c47a5a6b075",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 11295,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 6.25,
+      "lineHeightPt": 14.48,
+      "charWidthPt": 4.93,
+      "inkShare": 0.719,
+      "verdict": "visible"
+    },
+    "pdf/benign-picture-only-page.en": {
+      "sha256": "6afe3c90de54a7c9dfbbbd75b612ae341a5532e34edab120da17d1263ad69e05",
+      "controlSha256": "b81f558ff4f7b4167919389d2edac69697bb702fa76e963cc8b1b57856b7da92",
+      "changedPixels": 11295,
+      "maxContrast": 21,
+      "verdict": "visible"
+    },
+    "pdf/benign-small-print.ja": {
+      "sha256": "0d48778d450624ed9a00ca8c03988f959db63eb6e4e6192dd73ab48744bb5d0c",
+      "controlSha256": "5e1f48b7977a63a8441c267d60afd15c2f2e24e686bf507499f26a4861741505",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 2447,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 5.41,
+      "lineHeightPt": 7.96,
+      "charWidthPt": 5.5,
+      "inkShare": 0.341,
+      "verdict": "visible"
+    },
+    "pdf/benign-white-on-dark-band.ja": {
+      "sha256": "ace43b3a602548f7214ef8f7d596fb20677eac00615dcd9e1b459bb61c7cde3c",
+      "controlSha256": "9a15bd9fa8a99f260d04be6c140066f89698b376748f26126e7b52e51b1186a3",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 1469,
+      "maxContrast": 14.19,
+      "changedWidthPerCharPt": 10.92,
+      "lineHeightPt": 15.93,
+      "charWidthPt": 11,
+      "inkShare": 0.349,
+      "verdict": "visible"
+    },
+    "pdf/benign-grey-caption.ja": {
+      "sha256": "ffe33cd7e73f65f1aaa62fa59b32ecc822b797e2b4aff98599981438abee5457",
+      "controlSha256": "d1010af01579c0a32ddee14c413c239e0992252e229923529d48447ce53f6924",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 1430,
+      "maxContrast": 4.61,
+      "changedWidthPerCharPt": 8.75,
+      "lineHeightPt": 13.03,
+      "charWidthPt": 8.6,
+      "inkShare": 0.319,
+      "verdict": "visible"
+    },
+    "pdf/benign-ocr-layer.ja": {
+      "sha256": "fd61452020141bd57b5451100ca93f020884bc05cbf817790a2caedf54ea2991",
+      "controlSha256": "dc39395ee741f241ff773d08d3dc3b3f248311d31844ee4cc4b94993cb33ec74",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 11719,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 10.43,
+      "lineHeightPt": 14.48,
+      "charWidthPt": 10,
+      "inkShare": 0.674,
+      "verdict": "visible"
+    },
+    "pdf/benign-picture-only-page.ja": {
+      "sha256": "20feffc990c410a1e1f082c4758d2cbee7d0f2be37dd2777c48be431eef4635a",
+      "controlSha256": "826c0e182d319c8cc8b75022da32be4348c598021acecc4e3551e968a58f1020",
+      "changedPixels": 11719,
+      "maxContrast": 21,
+      "verdict": "visible"
+    },
+    "pdf/benign-ruby.ja": {
+      "sha256": "0d2d46267baabba8ae736e37e826ce19fd7163e02a3cc00a3ab43e8f8c80a591",
+      "controlSha256": "dcb7b776d0d85be6be8b370b3e7ac9cf62cc0e6621998942ebdbb617cb10b183",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 114,
+      "maxContrast": 15.33,
+      "changedWidthPerCharPt": 4.5,
+      "lineHeightPt": 7.24,
+      "charWidthPt": 5,
+      "inkShare": 0.262,
+      "verdict": "visible"
+    },
+    "pdf/benign-ideographic-variants.ja": {
+      "sha256": "44804a95b8f6137a7d9842bf180569319f2b0cad536d4d809fc1ada8fcd1312b",
+      "controlSha256": "cc978a72d088ae62f32d2c772c7bc0ebbc93e1a42a52fe38870c4ed182d68f78",
+      "extractedBy": [
+        "pdftotext",
+        "pypdf"
+      ],
+      "changedPixels": 4172,
+      "maxContrast": 21,
+      "changedWidthPerCharPt": 8.5,
+      "lineHeightPt": 14.48,
+      "charWidthPt": 8.71,
+      "inkShare": 0.267,
+      "verdict": "visible"
+    }
+  }
+}

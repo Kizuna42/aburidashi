@@ -14,7 +14,10 @@ Read `docs/DESIGN.md` first; it is the contract. Types: `packages/core/src/types
 - typecheck: `pnpm typecheck` (TypeScript 7 `tsc`)
 - lint/format: `pnpm lint` / `pnpm format` (Biome)
 - samples: `pnpm fixtures` (regenerates `apps/web/public/samples`; deterministic, commit the output)
+- benchmark: `pnpm bench` runs the built CLI on `benchmark/cases` and rewrites `RESULTS.md`; read `benchmark/README.md`
+  first. Never change a case or the scoring rule to make a detector pass
 - dev: `pnpm dev`; build: `pnpm build`; e2e: `pnpm e2e` (Chromium must run outside the sandbox)
+- benchmark: `pnpm bench` (rewrites `benchmark/RESULTS.md`; run it on a commit of `main` after a detector change)
 - all: `pnpm verify`
 - e2e against production: `pnpm --filter @aburidashi/web e2e:live`
 - release to npm: `docs/DESIGN.md` §9.3. Pushing a `v*` tag starts it, so do that only when asked.

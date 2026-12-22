@@ -68,6 +68,7 @@ jobs:
           npx --yes --package="$RUNNER_TEMP/package/aburidashi.tgz"
           aburidashi --since HEAD^1 --format github
           --exclude apps/web/public/samples --exclude packages/core/test
+          --exclude benchmark/cases --exclude benchmark/manifest.json --exclude benchmark/results
       - run: pnpm --filter @aburidashi/web exec playwright install --with-deps chromium
       - run: pnpm e2e
 

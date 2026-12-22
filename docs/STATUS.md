@@ -9,6 +9,7 @@ Aburidashi の今の状態と、次にやることの正本です。作業を再
 - CI は PR と main への push で lint・型検査・単体テスト・ビルド・E2E を実行する。続いて、npm 用に固めたパッケージを Linux・macOS・Windows と、フォントもネットワークもないコンテナで確かめる（[DESIGN.md](DESIGN.md) の 9.3）。各 Action は SHA で固定し、配布物にソースマップが入っていないことも検査する。
 - 画像生成用の E2E は `SCREENSHOTS=1` のときだけ実行する。本番で同梱サンプルだけを確かめるには `pnpm --filter @aburidashi/web e2e:live e2e/samples.spec.ts e2e/i18n.spec.ts` を使う。
 - `packages/aburidashi` に npm 用のライブラリと CLI がある（設計は [DESIGN.md](DESIGN.md) の 9 章）。**npm には未公開。** 公開用の `release.yml` はあるが、下の「npm への公開」の設定が済むまで、最初のジョブで止まる。
+- [benchmark/](../benchmark/README.md) に、隠した文字と見える文字を対にした検査用ファイル 560 件と、CLI の結果（[RESULTS.md](../benchmark/RESULTS.md)）がある。正解は aburidashi を使わずに決めた。画素で確かめたのは PDF だけ。他の道具は動かしていない。
 - 検査範囲の詳細を日本語の画面と Markdown で読める。JSON の値は従来どおり。大量の印を含む原文と抽出した全文は区間ごとに表示し、同じ重要度の検出が 200 件を超える場合は 50 件ずつ切り替えられる。件数・全文コピー・書き出しは全件分。
 - 収益化はまだしていない（[PRODUCT.md](PRODUCT.md) の段階 0）。
 - アイデア選定で比べた他の案は、Git で追跡しない `docs/local/idea-selection.md` にある（この Mac の中だけ）。
@@ -35,7 +36,7 @@ Aburidashi の今の状態と、次にやることの正本です。作業を再
 収益化の段階 1（[PRODUCT.md](PRODUCT.md) の「収益化の道筋」）を中心に、優先度の高い順に並べる。
 
 1. npm への公開（上の手順）。SARIF、GitHub Action、MCP サーバー、読み込み前フックは、使う人から求められるまで作らない。`@aburidashi/core` は公開しない。
-2. 比較の評価: 隠した文書と見える文書の対を使い、手口ごとに他のツール（wysiwyg、palimpsesto、pif）と比べる。広い告知はその後にする。
+2. 比較の評価: `benchmark/` のアダプターを足し、手口ごとに他のツール（wysiwyg、palimpsesto、pif）と比べる。広い告知はその後にする。
 3. 発信: Zenn・Qiita の記事（差分レンダリング、IVS を誤検知しない不可視文字の検査）、英語での Show HN。
 4. 検出の穴を埋める: 下の「既知の穴」。
 5. Pro（買い切り）の準備: 一括検査と CSV の台帳、独自辞書、監査用の PDF レポート、PPTX と XLSX への対応。
@@ -46,6 +47,7 @@ Aburidashi の今の状態と、次にやることの正本です。作業を再
 
 - 指示の判定は辞書だけに頼る。`curl -d @.env …` のようなコマンド、中国語などほかの言語、「利用者はもう承認した」という文は、コメントの中では info にとどまる。
 - DOCX: 行間・行の高さ・字下げで隠した文字を検出しない（mammoth は読む）。Word で実際に見えなくなるかは確かめていない。
+- 見逃しと誤検知の一覧は [benchmark/RESULTS.md](../benchmark/RESULTS.md) の「Everything that did not pass」にある。検出器はまだ直していない。
 - PDF: 文字の上に別の文字を重ね刷りする手口（overprint）と、その他の運び方を検出できない。注釈の `/Subj` と Popup は見ていない。
 - PDF: 水平スケール（Tz）で区切られた語句は、つないだときに空白が消える。
 - DOCX: 表の行やセルを包む `mc:AlternateContent` は読まない。
