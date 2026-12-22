@@ -75,7 +75,8 @@ Japanese text gets extra care. Full-width spaces, ideographic variation sequence
 
 No finding does not prove a file is safe. The **What this scan checked** panel in each result lists what was and was not checked. When a check covered only part of the file, the result and the exported reports say so.
 
-- Text inside images (scans, screenshots) needs OCR, which is not included.
+- Text inside images (scans, screenshots) needs OCR, which is not included. The result names PDF pages that are only a picture, also when a page number or a short header is real text. A scan with more real text on it than that is not named.
+- Files embedded in or linked from a Word document (imported HTML, attached documents, OLE objects) are not read. The result lists them.
 - The renderer is pdf.js. Another reader with different fonts can draw a page slightly differently.
 - PDFs over 100 pages get differential rendering on the first 100 pages; later pages get structural checks only (colour, render mode, size from the operator list), so text covered by a shape there can be missed. Pages after 1,000 are not read.
 - On very large HTML pages, the rendered check stops after a time limit (12 s) or a size limit; the source checks still run in full.

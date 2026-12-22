@@ -71,15 +71,17 @@ export function joinSplitInstructions(
   const byId = new Map(findings.map((f) => [f.id, f]));
   const pieces: { start: number; end: number; ids: string[] }[] = [];
   let joined = '';
+  /** Last character of joined. Reading it from the growing string would copy the string for every segment. */
+  let tail = '';
   for (const seg of aiText) {
     if (!seg.hidden || seg.findingIds.length === 0) continue;
     const norm = normalizeForMatch(seg.text);
     if (!norm) continue;
-    const gap =
-      joined && !(CJK_EDGE.test(joined.at(-1) ?? '') && CJK_EDGE.test(norm[0] ?? '')) ? ' ' : '';
+    const gap = joined && !(CJK_EDGE.test(tail) && CJK_EDGE.test(norm[0] ?? '')) ? ' ' : '';
     joined += gap;
     pieces.push({ start: joined.length, end: joined.length + norm.length, ids: seg.findingIds });
     joined += norm;
+    tail = norm.at(-1) ?? '';
   }
   if (pieces.length < 2) return [...findings];
   const added = new Map<string, PhraseHit[]>();

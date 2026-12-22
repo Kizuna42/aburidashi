@@ -22,14 +22,14 @@ export function describeCoverage(detail: string | undefined, lang: Lang): string
     if (!m[1]) return fonts;
     return `${describeCoverage(m[1], lang)}${ja ? '。' : '; '}${fonts}`;
   }
-  m = /^pages ([\d, -]+?)( and (\d+) more)? are images without text$/.exec(text);
+  m = /^pages ([\d, -]+?)( and (\d+) more)? are images with little or no text$/.exec(text);
   if (m) {
     const [, list = '', , more] = m;
     if (ja) {
       const pages = list.replaceAll(', ', '、').replaceAll('-', '〜');
-      return `${pages} ページ${more ? `（ほか ${more} ページ）` : ''}は文字のない画像で、中の文字は読めません`;
+      return `${pages} ページ${more ? `（ほか ${more} ページ）` : ''}は、文字がないかわずかしかない画像です。画像の中の文字は読めません`;
     }
-    if (/^\d+$/.test(list) && !more) return `page ${list} is an image without text`;
+    if (/^\d+$/.test(list) && !more) return `page ${list} is an image with little or no text`;
     return text.replaceAll('-', '–');
   }
   m = /^(\d+) embedded parts not scanned: (.+)$/.exec(text);

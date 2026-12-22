@@ -11,6 +11,7 @@ import { PHRASE_RULES } from '../src/phrases';
 import { joinSplitInstructions } from '../src/scan';
 import { rate } from '../src/severity';
 import { DEFAULT_SETTINGS, type Finding } from '../src/types';
+import { cpuMs } from './cpu';
 
 const IDEOGRAPHIC_SPACE = String.fromCodePoint(0x3000);
 const IVS = String.fromCodePoint(0xe0100);
@@ -744,5 +745,32 @@ describe('scanHtmlSource — second pass (docs-text-4, docs-text-6, known-2)', (
   it('counts columns in code points (an emoji is one column)', () => {
     const f = scan('<p>😀😀</p><!-- note here -->').findings[0];
     expect(f?.location).toMatchObject({ line: 1, column: 15 });
+  });
+});
+
+describe('scanHtmlSource: hostile input', () => {
+  const scan = (html: string) => scanHtmlSource(html, makeIdFactory('t')).findings;
+
+  // Each took from several seconds to minutes when every tag was searched for its end on its own.
+  it.each([
+    ['unclosed <noscript>', '<noscript>hello '.repeat(50_000)],
+    ['<noscript> closed once', `${'<noscript>hello '.repeat(50_000)}</noscript>`],
+    ['unclosed tags in <template>', `<template>text ${'<a '.repeat(100_000)}`],
+    ['unclosed <script in <noscript>', `<noscript>text ${'<script '.repeat(50_000)}</noscript>`],
+    ['unclosed <noscript> beside <svg>', `<svg></svg>${'<noscript>hello '.repeat(50_000)}`],
+  ])('reads %s in near-linear time', { timeout: 60_000 }, async (_, html) => {
+    expect(await cpuMs(() => expect(scan(html)).toHaveLength(1))).toBeLessThan(3000);
+  });
+
+  it('reports a nested <noscript> once, with the text of both, and later ones on their own', () => {
+    const html =
+      '<noscript>outer <noscript>inner</noscript> between <noscript>second</noscript><noscript>third';
+    expect(scan(html).map((f) => f.text)).toEqual(['outer inner', 'second', 'third']);
+  });
+
+  it('keeps the text around scripts and unfinished tags', () => {
+    const html =
+      '<template>a<script>x</script>b<STYLE>y</style >c <i>d</i> <b e <script</template>';
+    expect(scan(html).map((f) => f.text)).toEqual(['a b c d <b e']);
   });
 });

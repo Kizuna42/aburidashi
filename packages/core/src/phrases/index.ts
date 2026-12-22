@@ -109,7 +109,13 @@ const CONFUSABLE_RE = new RegExp(`[${Object.keys(CONFUSABLES).join('')}]`, 'gu')
  * punctuation). Markers inside a word (im_start, snake_case), "~/" paths and ``` fences stay.
  */
 const EMPHASIS_OPEN = /(^|[\s([{"'“‘])(?:[*_]|~(?!\/)|(?<!`)`(?!`))+(?=\S)/gu;
-const EMPHASIS_CLOSE = /(?<=\S)(?:[*_~]|(?<!`)`(?!`))+(?=$|[\s.,!?;:)\]}"'”’])/gu;
+/**
+ * A run of closing markers starts after a character that is no marker, or as the second marker after a space. The
+ * later markers of a run are no starting points: they all end at the same place, and trying each would make a
+ * long run quadratic.
+ */
+const EMPHASIS_CLOSE =
+  /(?<=[^\s*_~`]|``|(?:^|\s)[*_~`])(?:[*_~]|(?<!`)`(?!`))+(?=$|[\s.,!?;:)\]}"'”’])/gu;
 
 /**
  * NFKC, strip invisible chars, lower-case, drop combining marks on Latin/Greek/Cyrillic letters, fold

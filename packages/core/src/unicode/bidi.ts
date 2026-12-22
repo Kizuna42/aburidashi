@@ -55,6 +55,8 @@ function visibleContent(text: string, start: number, end: number): string {
 export function findBidiSpans(text: string): BidiSpan[] {
   const spans: BidiSpan[] = [];
   const stack: number[] = [];
+  /** Isolates in the stack: without one, a PDI matches nothing and the stack need not be searched. */
+  let isolates = 0;
   let open: { start: number; controls: number[]; openers: number[] } | null = null;
 
   const close = (end: number): void => {
@@ -68,6 +70,7 @@ export function findBidiSpans(text: string): BidiSpan[] {
     spans.push({ start, end, controls, reorders });
     open = null;
     stack.length = 0;
+    isolates = 0;
   };
 
   for (let i = 0; i < text.length; i++) {
@@ -81,6 +84,7 @@ export function findBidiSpans(text: string): BidiSpan[] {
       open.controls.push(i);
       open.openers.push(c);
       stack.push(c);
+      if (isIsolate(c)) isolates++;
     } else if (c === PDF) {
       const top = stack.at(-1);
       if (open && top !== undefined && !isIsolate(top)) {
@@ -89,10 +93,10 @@ export function findBidiSpans(text: string): BidiSpan[] {
         if (stack.length === 0) close(i + 1);
       }
     } else if (c === PDI) {
-      let k = stack.length - 1;
-      while (k >= 0 && !isIsolate(stack[k] ?? 0)) k--;
-      if (open && k >= 0) {
-        stack.length = k;
+      if (open && isolates > 0) {
+        // Everything opened since the last isolate closes with it.
+        while (!isIsolate(stack.pop() ?? LRI));
+        isolates--;
         open.controls.push(i);
         if (stack.length === 0) close(i + 1);
       }

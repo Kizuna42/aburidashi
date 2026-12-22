@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { finalizeScan, summarize } from '../src/scan';
 import type { AiTextSegment, FileMeta, Finding, PartialScan, Severity } from '../src/types';
 import { ENGINE_VERSION } from '../src/version';
+import { cpuMs } from './cpu';
 
 const IDEOGRAPHIC_SPACE = String.fromCodePoint(0x3000);
 const NBSP = String.fromCodePoint(0xa0);
@@ -231,5 +232,14 @@ describe('finalizeScan — instructions split across hidden findings (pdf-10)', 
       1,
     );
     expect(result.findings[0]).toEqual(a);
+  });
+});
+
+describe('finalizeScan: many hidden pieces', () => {
+  it('joins 30,000 of them in near-linear time', { timeout: 60_000 }, async () => {
+    const findings = Array.from({ length: 30_000 }, (_, i) => finding(`f${i}`));
+    const words = 'some hidden words of a longer line of text '.repeat(6);
+    const aiText = findings.map(({ id }) => ({ text: words, hidden: true, findingIds: [id] }));
+    expect(await cpuMs(() => finalizeScan(partial(findings, aiText), FILE, 0))).toBeLessThan(5000);
   });
 });

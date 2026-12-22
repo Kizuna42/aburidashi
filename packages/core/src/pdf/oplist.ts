@@ -1,7 +1,7 @@
 import type { Rect } from '../types';
+import { IDENTITY, type Matrix, multiply, toMatrix, transformBox } from './matrix';
+import { coversArea, type TilingBudget, tiledPictures } from './tiling';
 import type { PdfOpsCodes, TextOp } from './types';
-
-type Matrix = [number, number, number, number, number, number];
 
 interface GraphicsState {
   fill: string | null;
@@ -16,38 +16,10 @@ interface GraphicsState {
   softMask: boolean;
 }
 
-const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
 /** pdf.js' canvas name for the Normal / Compatible blend mode. */
 const NORMAL_BLEND = 'source-over';
 /** TJ adjustment (thousandths of an em, negative = move forward) treated as a word gap. */
 const WORD_GAP = -200;
-
-/** m1 then m2 (PDF row-vector convention). */
-function multiply(m1: Matrix, m2: Matrix): Matrix {
-  const [a1, b1, c1, d1, e1, f1] = m1;
-  const [a2, b2, c2, d2, e2, f2] = m2;
-  return [
-    a1 * a2 + b1 * c2,
-    a1 * b2 + b1 * d2,
-    c1 * a2 + d1 * c2,
-    c1 * b2 + d1 * d2,
-    e1 * a2 + f1 * c2 + e2,
-    e1 * b2 + f1 * d2 + f2,
-  ];
-}
-
-function toMatrix(v: unknown): Matrix | null {
-  if (v === null || typeof v !== 'object' || !('length' in v)) return null;
-  const arr = v as ArrayLike<unknown>;
-  if (arr.length < 6) return null;
-  const out: number[] = [];
-  for (let i = 0; i < 6; i++) {
-    const n = arr[i];
-    if (typeof n !== 'number' || !Number.isFinite(n)) return null;
-    out.push(n);
-  }
-  return out as Matrix;
-}
 
 function hexByte(v: number): string {
   return Math.max(0, Math.min(255, Math.round(v)))
@@ -236,12 +208,29 @@ export function walkTextOps(
   return out;
 }
 
+/** What walkImageRects needs to see pictures that are painted through tiling patterns. */
+export interface TilingOps {
+  constructPath: number;
+  /** Path operators (first argument of constructPath) that fill. */
+  fills: ReadonlySet<number>;
+  /** The page in the space of the result. */
+  area: Rect;
+  /** Shared by all pages of a document. Fills it does not allow count as pictures over their whole path. */
+  budget: TilingBudget;
+}
+
+/** Pictures of each pattern cell, by its operator list, which every fill with the pattern on a page shares. */
+type PatternCells = Map<unknown, Rect[]>;
+
 /**
  * Page-space rects (points, origin top-left) of the pictures an operator list paints: each is the unit square
  * under the current transform. base is the transform of the page's scale-1 viewport; image holds the codes of
  * the operators that paint one picture. Clipping is ignored, so a rect can be larger than what shows. Needs the
  * list of page.getOperatorList(): the one pdf.js renders from merges repeated images, so the recorded boxes of a
  * render do not line up with it, and an image that cannot be decoded has no recorded box at all.
+ *
+ * With `tiling`, a path filled with a tiling pattern whose cell draws pictures adds the places where they show
+ * (within the bounding box of the path).
  */
 export function walkImageRects(
   fnArray: ArrayLike<number>,
@@ -249,38 +238,110 @@ export function walkImageRects(
   ops: PdfOpsCodes,
   image: ReadonlySet<number>,
   base: readonly number[],
+  tiling?: TilingOps,
+): Rect[] {
+  return imageRects(fnArray, argsArray, ops, image, base, tiling, new Map());
+}
+
+interface ImageState {
+  ctm: Matrix;
+  /** Space that patterns are defined in: the page's, or that of the form XObject around them. */
+  origin: Matrix;
+  /** Arguments of the tiling pattern that is the fill colour. */
+  pattern: readonly unknown[] | null;
+}
+
+function imageRects(
+  fnArray: ArrayLike<number>,
+  argsArray: ArrayLike<unknown>,
+  ops: PdfOpsCodes,
+  image: ReadonlySet<number>,
+  base: readonly number[],
+  tiling: TilingOps | undefined,
+  cells: PatternCells,
 ): Rect[] {
   const page = toMatrix(base) ?? IDENTITY;
-  const stack: Matrix[] = [];
-  let ctm = page;
+  const initial: ImageState = { ctm: page, origin: page, pattern: null };
+  const stack: ImageState[] = [];
+  let st = { ...initial };
   const apply = (m: Matrix | null) => {
-    if (m) ctm = multiply(m, ctm);
+    if (m) st.ctm = multiply(m, st.ctm);
   };
   const out: Rect[] = [];
+  /** Fills already measured: the same pattern in the same place adds nothing. */
+  const measured = new Map<unknown, Set<string>>();
+  /** Set once a picture covers the whole area, when further patterns cannot add to it. */
+  let full = false;
+  const add = (r: Rect): void => {
+    out.push(r);
+    if (tiling && !full) full = coversArea(r, tiling.area);
+  };
+
+  /** pattern: ['TilingPattern', colour, operator list, matrix, bbox, xstep, ystep, …]. */
+  const patternFill = (pattern: readonly unknown[], painted: Rect, t: TilingOps): void => {
+    if (full) return;
+    const cell = pattern[2] as Partial<Record<'fnArray' | 'argsArray', ArrayLike<unknown>>> | null;
+    const bbox = transformBox(IDENTITY, pattern[4]);
+    if (!cell?.fnArray || !cell.argsArray || !bbox) return;
+    const fns = cell.fnArray as ArrayLike<number>;
+    const inner = { ...t, area: bbox };
+    const matrix = toMatrix(pattern[3]);
+    let pictures = cells.get(cell);
+    if (!pictures) {
+      pictures = imageRects(fns, cell.argsArray, ops, image, IDENTITY, inner, cells);
+      cells.set(cell, pictures);
+    }
+    if (pictures.length === 0) return;
+    const origin = matrix ? multiply(matrix, st.origin) : st.origin;
+    const { x, y, w, h } = painted;
+    const key = [...origin, x, y, w, h, pattern[5], pattern[6]].join(' ');
+    const seen = measured.get(cell) ?? new Set();
+    if (seen.has(key)) return;
+    measured.set(cell, seen.add(key));
+    const tile = {
+      bbox,
+      xStep: Number(pattern[5]),
+      yStep: Number(pattern[6]),
+      pictures,
+      matrix: origin,
+    };
+    for (const r of tiledPictures(tile, painted, t.area, t.budget)) add(r);
+  };
+
   for (let i = 0; i < fnArray.length; i++) {
     const fn = fnArray[i] ?? -1;
     const raw = argsArray[i];
     const args: readonly unknown[] = Array.isArray(raw) ? raw : [];
     if (fn === ops.save) {
-      stack.push(ctm);
+      stack.push({ ...st });
     } else if (fn === ops.restore || fn === ops.paintFormXObjectEnd || fn === ops.endAnnotation) {
-      ctm = stack.pop() ?? page;
+      st = stack.pop() ?? { ...initial };
     } else if (fn === ops.paintFormXObjectBegin) {
-      stack.push(ctm);
+      stack.push({ ...st });
       apply(toMatrix(args[0]));
+      st.origin = st.ctm;
     } else if (fn === ops.transform) {
       apply(toMatrix(args.length >= 6 ? args : args[0]));
     } else if (fn === ops.beginAnnotation) {
       // [id, rect, transform, matrix, …]: an appearance stream starts from the page, not the current state.
-      stack.push(ctm);
-      ctm = page;
+      stack.push({ ...st });
+      st = { ...initial };
       apply(toMatrix(args[2]));
       apply(toMatrix(args[3]));
+      st.origin = st.ctm;
+    } else if (fn === ops.setFillColorN) {
+      st.pattern = args[0] === 'TilingPattern' ? args : null;
+    } else if (fn === ops.setFillRGBColor || fn === ops.setFillTransparent) {
+      st.pattern = null;
+    } else if (tiling && fn === tiling.constructPath) {
+      if (!st.pattern || !tiling.fills.has(args[0] as number)) continue;
+      const painted = transformBox(st.ctm, args[2]);
+      if (painted) patternFill(st.pattern, painted, tiling);
     } else if (image.has(fn)) {
-      const [a, b, c, d, e, f] = ctm;
+      const [a, b, c, d, e, f] = st.ctm;
       const x = e + Math.min(0, a) + Math.min(0, c);
       const y = f + Math.min(0, b) + Math.min(0, d);
-      out.push({ x, y, w: Math.abs(a) + Math.abs(c), h: Math.abs(b) + Math.abs(d) });
+      add({ x, y, w: Math.abs(a) + Math.abs(c), h: Math.abs(b) + Math.abs(d) });
     }
   }
   return out;

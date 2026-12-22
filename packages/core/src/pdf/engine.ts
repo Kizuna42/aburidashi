@@ -17,10 +17,8 @@ import {
   annotationTexts,
   appearanceTexts,
   attachmentText,
-  coversShare,
-  hasVisibleText,
-  IMAGE_PAGE_SHARE,
   imagePagesDetail,
+  isImagePage,
   joinCollapsedItems,
   MAX_ATTACHMENT_BODIES,
   type OutlineNode,
@@ -30,6 +28,7 @@ import {
 import { measureInk } from './ink';
 import { scanPdfMetadata } from './meta';
 import { optionalContentKey, walkImageRects, walkTextOps } from './oplist';
+import { tilingBudget } from './tiling';
 import type { PdfAnnotationText, PdfAttachmentText, PdfOpsCodes, PdfTextItem } from './types';
 
 /** Device pixels per point for pages past maxPerceptionPages (display only). */
@@ -90,6 +89,9 @@ interface OpTable {
    * holds no text.
    */
   image: ReadonlySet<number>;
+  /** pdf.js 6 paints every path with constructPath; its first argument says how. */
+  constructPath: number;
+  fills: ReadonlySet<number>;
 }
 
 function opTable(pdfjs: PdfHost['pdfjs']): OpTable {
@@ -136,7 +138,15 @@ function opTable(pdfjs: PdfHost['pdfjs']): OpTable {
     opCode('paintImageXObject'),
     opCode('paintInlineImageXObject'),
   ]);
-  return { codes, text, image };
+  const fills = new Set([
+    opCode('fill'),
+    opCode('eoFill'),
+    opCode('fillStroke'),
+    opCode('eoFillStroke'),
+    opCode('closeFillStroke'),
+    opCode('closeEOFillStroke'),
+  ]);
+  return { codes, text, image, constructPath: opCode('constructPath'), fills };
 }
 
 /** Whole device pixels, at least one: the size both renders of a page use. */
@@ -440,6 +450,7 @@ async function scanPdf(
     let perceived = 0;
     let untrustedRuns = 0;
     const imagePages: number[] = [];
+    const budget = tilingBudget();
     for (let n = 1; n <= readPages; n++) {
       if (signal?.aborted) throw abortError(signal);
       const page = await doc.getPage(n);
@@ -550,17 +561,23 @@ async function scanPdf(
         aiText.push(...analysis.aiText);
         if (
           !analysis.ocrLayer &&
-          !hasVisibleText(analysis.items) &&
-          coversShare(
-            walkImageRects(
-              opList.fnArray,
-              opList.argsArray,
-              table.codes,
-              table.image,
-              base.transform,
-            ),
+          isImagePage(
+            analysis.items,
+            () =>
+              walkImageRects(
+                opList.fnArray,
+                opList.argsArray,
+                table.codes,
+                table.image,
+                base.transform,
+                {
+                  constructPath: table.constructPath,
+                  fills: table.fills,
+                  area: { x: 0, y: 0, w: base.width, h: base.height },
+                  budget,
+                },
+              ),
             base,
-            IMAGE_PAGE_SHARE,
           )
         ) {
           imagePages.push(n);

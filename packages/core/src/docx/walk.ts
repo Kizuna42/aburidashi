@@ -107,6 +107,12 @@ const EMU_PER_PT = 12_700;
 const ZERO_BOX_PT = 1;
 /** Offsets beyond this many points are off any page (A0 is about 3370 pt long). */
 const FAR_OFFSET_PT = 4000;
+/** Colours behind the text that each faint run is compared with; more than these count as unknown. */
+const MAX_BEHIND_FILLS = 64;
+/** Unpainted branches compared with the whole painted text; Word writes one or two. */
+const MAX_COMPARED_BRANCHES = 8;
+/** mc:AlternateContent nested deeper than this is not compared: each level would read all the text below again. */
+const MAX_COMPARED_NESTING = 8;
 /** Non-rendered text (alt text, tooltips, field codes) longer than this is reported without phrases. */
 const LONG_NONRENDERED = 200;
 
@@ -121,10 +127,20 @@ function chosenBranch(el: Element): Element | undefined {
 
 const squash = (s: string): string => s.replace(/\s+/gu, '');
 
+/** Whether more than MAX_COMPARED_NESTING mc:AlternateContent elements surround this one. */
+function deeplyNested(ac: Element): boolean {
+  let around = 0;
+  for (let p = ac.parentNode; p; p = p.parentNode) {
+    if (isEl(p, 'mc', 'AlternateContent') && ++around > MAX_COMPARED_NESTING) return true;
+  }
+  return false;
+}
+
 /**
  * Reads mc:AlternateContent. Word paints one branch, but extractors may read another (mammoth takes the
  * Fallback), so text that only an unpainted branch has is returned as hidden paragraphs after the painted ones.
- * Usually the branches hold the same text (a DrawingML shape and its VML twin) and there is nothing to add.
+ * Usually the branches hold the same text (a DrawingML shape and its VML twin) and there is nothing to add. Past
+ * the limits on the comparison, which no real document reaches, text is reported rather than compared.
  */
 function alternate(
   ac: Element,
@@ -142,7 +158,9 @@ function alternate(
       all += text;
     }
   };
-  learn(shown);
+  const compare = !deeplyNested(ac);
+  if (compare) learn(shown);
+  let compared = 0;
   for (const branch of elements(ac)) {
     if (branch === chosen || !(isEl(branch, 'mc', 'Choice') || isEl(branch, 'mc', 'Fallback')))
       continue;
@@ -154,15 +172,16 @@ function alternate(
           .trim(),
       )
       .filter((t) => t !== '' && !known.has(squash(t)));
+    if (texts.length === 0) continue;
     // The same text may only be split into paragraphs differently.
-    if (texts.length === 0 || all.includes(squash(texts.join('')))) continue;
+    if (compared++ < MAX_COMPARED_BRANCHES && all.includes(squash(texts.join('')))) continue;
     const evidence = [xmlEvidence(`mc:${branch.localName}`, 'text')];
     const lacking = texts.map(
       (text): Para => ({
         runs: [{ text, hidden: { technique: 'docx-vanish', hiddenness: 'likely', evidence } }],
       }),
     );
-    learn(lacking);
+    if (compare) learn(lacking);
     append(extra, lacking);
   }
   return { shown, extra };
@@ -524,6 +543,7 @@ function nonRendered(runs: RunText[], value: string, element: string): void {
   );
 }
 
+/** Alt text of a drawing. The content of its text boxes is read on its own, drawings in it included. */
 function altTexts(drawing: Element, runs: RunText[]): void {
   const seen = new Set<string>();
   const visit = (el: Element): void => {
@@ -536,7 +556,7 @@ function altTexts(drawing: Element, runs: RunText[]): void {
             nonRendered(runs, v, `wp:docPr@${name}`);
           }
         }
-      } else visit(c);
+      } else if (!isEl(c, 'w', 'txbxContent')) visit(c);
     }
   };
   visit(drawing);
@@ -901,4 +921,18 @@ export function behindTextFills(root: Element, theme: Theme): Fill[] {
   };
   visit(root);
   return out;
+}
+
+/**
+ * The fills without repeats: every faint run is compared with each of them. A document with more colours than
+ * MAX_BEHIND_FILLS is treated like one with a picture there, whose colour is unknown.
+ */
+export function distinctFills(fills: readonly Fill[]): Fill[] {
+  const out = new Map<string, Fill>();
+  for (const f of fills) {
+    const key = f.kind === 'rgb' ? `${toHex(f.rgb)} ${f.alpha}` : f.kind;
+    if (!out.has(key)) out.set(key, f);
+    if (out.size > MAX_BEHIND_FILLS) return [{ kind: 'unknown', element: 'wp:anchor' }];
+  }
+  return [...out.values()];
 }
