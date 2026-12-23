@@ -4,7 +4,7 @@ Aburidashi の今の状態と、次にやることの正本です。作業を再
 
 ## 今の状態
 
-- 公開先: https://aburidashi.kizuna42.workers.dev （Cloudflare Workers の静的アセット。Worker のコードはなし）
+- 公開先: https://aburidashi.kizuna42.workers.dev （Cloudflare Workers の静的アセット。Worker のコードはなし）。最後の反映は 2026-12-23、commit `fbfc0ca`。
 - リポジトリ: https://github.com/Kizuna42/aburidashi （public、既定ブランチは `main`、ライセンスは MIT）
 - CI は PR と main への push で lint・型検査・単体テスト・ビルド・E2E を実行する。続いて、npm 用に固めたパッケージを Linux・macOS・Windows と、フォントもネットワークもないコンテナで確かめる（[DESIGN.md](DESIGN.md) の 9.3）。各 Action は SHA で固定し、配布物にソースマップが入っていないことも検査する。
 - 画像生成用の E2E は `SCREENSHOTS=1` のときだけ実行する。本番で同梱サンプルだけを確かめるには `pnpm --filter @aburidashi/web e2e:live e2e/samples.spec.ts e2e/i18n.spec.ts` を使う。
@@ -20,7 +20,6 @@ Aburidashi の今の状態と、次にやることの正本です。作業を再
 - **商標**: J-PlatPat で「アブリダシ」の称呼（類似）を、区分 9 と 42 で確認する。自動のブラウザは J-PlatPat に拒否されるので、本人が手で調べる。「あぶり出す」は普通の言葉なので、出願すると識別力がないと判断されるおそれがある。
 - **独自ドメイン**: 取るかどうか。取る場合は Cloudflare の DNS に載せ、`wrangler.jsonc` に routes を足す。
 - **npm への公開**: 本人が npm に登録できるようになるまで後回し（2026-12-23）。下の手順 3 の環境 `npm`（承認者は本人、使えるタグは `v*`）はもうある。残りはどれもアカウントの操作なので、本人が行う。
-- **本番への反映**: 2026-12-23 に直した検出（Word の行間・行の高さ・字下げ、途切れた指示、Markdown の 3 か所）は、`pnpm deploy` を実行するまで Web アプリに入らない。
 
 ### npm への公開
 
