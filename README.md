@@ -143,13 +143,13 @@ No finding does not prove a file is safe. The **What this scan checked** panel i
 
 Known gaps, found by testing evasions on this code. The [benchmark](benchmark/README.md) has 560 synthetic files with hidden text and its visible twins, and [lists every miss and false alarm](benchmark/RESULTS.md) of the command:
 
-- An instruction that is broken up by list markers, tags or entities, or split over two comments, is not recognised as one.
-- Markdown: TOML front matter, the alt text of a reference-style image (`![alt][label]`) and the title of an inline link that runs over several lines are not checked. Of CSS, only `style` attributes are read: style sheets, `var()`, `color-mix()` and `calc()` with more than one value are not evaluated.
+- Markdown: of CSS, only `style` attributes are read: style sheets, `var()`, `color-mix()` and `calc()` with more than one value are not evaluated.
 - Markdown: turning text edge-on (`rotateX(90deg)`), `matrix3d()`, `translateY(100vh)` and `position:absolute;right:-100%` are not reported. Text between a code block, or a comment on lines of its own (`<!-- -->` or `[//]: #`), inside a hidden element and the end of that element is missed.
 - Markdown: a `transform` or a zero size on an inline element such as `<span>` is reported although a browser ignores it there. So is a Markdown link inside pale text, although a browser draws links in blue.
-- Markdown: an unused link label, a link title or an alt text is listed only if it reads like an instruction or is longer than 200 characters.
-- Word: text squeezed by line spacing or row height, or moved off the page by an indent, is not detected.
-- Unicode: single zero-width characters spread over a text are only `info`, and an instruction that they break up is not recognised as one.
+- Markdown: an unused link label, a link title, an alt text or front matter is listed only if it reads like an instruction or is longer than 200 characters.
+- Word: text in a line or table row fixed to less than a quarter of its font size is reported, judged by the format rules; we have not checked it in Word. LibreOffice draws a single line of such a paragraph in full. Text that starts far left of the page is reported only if all of it stays off the page; an indent set by a list definition is not read. Paragraph frames, and tables moved off the page by their own indent, are not checked.
+- Unicode: single zero-width characters spread over a text are only `info`, unless they break up an instruction to ignore other instructions. A soft hyphen that does so is not reported, because PDF and Word files use it to divide words.
+- An instruction that is split over list items, table cells or comments is recognised only if it tells the reader to ignore other instructions, and if the next part reads on: in lower case, or after a Japanese particle.
 - Fonts whose characters do not match their shapes (glyph remapping) are not detected.
 
 ## Related tools

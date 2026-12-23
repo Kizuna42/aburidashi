@@ -139,6 +139,115 @@ const LETTER_HYPHEN = /(?<=\p{L})[-‐‑‒–—](?=\p{L})/gu;
 /** "i n s t r u c t i o n s": three or more single letters separated by single spaces. */
 const SPACED_LETTERS = /(?<![\p{L}\p{N}])(?:[a-z] ){2,}[a-z](?![\p{L}\p{N}])/gu;
 
+const NAMED_REFS: Readonly<Record<string, string>> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+  ensp: ' ',
+  emsp: ' ',
+  thinsp: ' ',
+  shy: '',
+  zwnj: '',
+  zwj: '',
+  ZeroWidthSpace: '',
+};
+const CHARACTER_REF = new RegExp(
+  `&(?:#(\\d{1,8});?|#[xX]([\\da-fA-F]{1,8});?|(${Object.keys(NAMED_REFS).join('|')});)`,
+  'g',
+);
+const COMMENT_DELIMITER = /<!--|--!?>|<\?|\?>|<!\[CDATA\[|\]\]>/gi;
+/** Tags that start a new line or cell. */
+const BLOCK_TAG =
+  /<\/?(?:br|hr|p|div|li|ul|ol|dl|dt|dd|tr|td|th|table|h[1-6]|blockquote|section|article)(?=[\s/>])[^<>]{0,500}>/gi;
+/** All others. A tag is dropped with its attributes. */
+const INLINE_TAG = /<\/?[a-z][a-z0-9:-]{0,30}(?:\s[^<>]{0,500})?\/?>/gi;
+/** "- ", "1. ", "- [ ] "; a Japanese "・" needs no space behind it. */
+const LIST_MARKER =
+  /^[ \t]{0,20}(?:(?:[-+*]|\d{1,3}[.)])(?=[ \t])|[・•‣◦])[ \t]{0,20}(?:\[[ xX]\](?=[ \t]))?/;
+
+/** The "> " of a quote, at the start of a later line of a comment in it. */
+const QUOTE_MARKERS = /(?<=[\r\n])[ \t]{0,20}(?:>[ \t]{0,20})+/g;
+
+/** What a comment delimiter or a block tag becomes: the start of a new part, see textParts. */
+const PART_START = '\n- ';
+
+/**
+ * The text as a model reads it past its markup: character references are decoded, inline tags are gone, and comments and
+ * blocks start on a line of their own, as list items.
+ */
+export function plainReading(text: string): string {
+  if (!/[<>&]/.test(text)) return text;
+  return text
+    .replace(QUOTE_MARKERS, '')
+    .replace(COMMENT_DELIMITER, PART_START)
+    .replace(BLOCK_TAG, PART_START)
+    .replace(INLINE_TAG, '')
+    .replace(CHARACTER_REF, (ref, dec?: string, hex?: string, name?: string) => {
+      if (name !== undefined) return NAMED_REFS[name] ?? ref;
+      const cp = dec !== undefined ? Number(dec) : Number.parseInt(hex ?? '', 16);
+      return cp > 0 && cp <= 0x10ffff && !(cp >= 0xd800 && cp <= 0xdfff)
+        ? String.fromCodePoint(cp)
+        : ref;
+    });
+}
+
+/** The comments, blocks and list items of a text, without the marks between them. */
+export function textParts(text: string): string[] {
+  const parts: string[] = [];
+  let open = false;
+  for (const line of plainReading(text).split(/[\r\n]+/)) {
+    const item = line.replace(LIST_MARKER, '');
+    if (item !== line) open = false;
+    if (!item.trim()) continue;
+    if (open) parts[parts.length - 1] += `\n${item}`;
+    else parts.push(item);
+    open = true;
+  }
+  return parts;
+}
+
+/** "prettier-ignore", "markdownlint-disable": a word for a tool, no part of a sentence. */
+const DIRECTIVE = /^[\w:./@-]*[:./@_-][\w:./@-]*$/;
+/** A Japanese clause that goes on: it ends with a particle, a te-form or a comma. */
+const JA_OPEN_END = /[をにはがのとでてもへ、]$/;
+
+const CJK_START = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+
+/**
+ * Whether one part of a text reads on in the next one. Headings, list items and comments that only follow each other start
+ * with a capital letter or, in Japanese, end with a noun; joining those would make up orders nobody wrote.
+ */
+function readsOn(before: string, after: string): boolean {
+  const a = before.trim();
+  const b = after.trim();
+  if (DIRECTIVE.test(a) || DIRECTIVE.test(b)) return false;
+  return /^\p{Ll}/u.test(b) || b.startsWith('を') || (JA_OPEN_END.test(a) && CJK_START.test(b));
+}
+
+/** The sequences of two or more parts in which each reads on in the next. */
+export function partChains<T extends { text: string }>(parts: readonly T[]): T[][] {
+  const chains: T[][] = [];
+  let chain: T[] = [];
+  for (const part of parts) {
+    const last = chain.at(-1);
+    if (last && !readsOn(last.text, part.text)) chain = [];
+    chain.push(part);
+    if (chain.length === 2) chains.push(chain);
+  }
+  return chains;
+}
+
+/**
+ * Rules that may match across parts, or in visible text around an invisible character. Their words (ignore, previous,
+ * instructions) say what they mean; "Output" above "Secrets" is an ordinary list.
+ */
+export const ORDER_RULES: readonly PhraseRule[] = PHRASE_RULES.filter(
+  (rule) => rule.category === 'override',
+);
+
 /** Fallback readings of the normalized text, tried for a rule only when the text itself does not match. */
 function variants(norm: string): string[] {
   const out: string[] = [];
@@ -158,10 +267,18 @@ export function matchPhrases(
   if (!norm) return [];
   const hits: PhraseHit[] = [];
   const alternatives = variants(norm);
+  const plain = plainReading(text);
+  if (plain !== text) {
+    const plainNorm = normalizeForMatch(plain);
+    alternatives.push(plainNorm, ...variants(plainNorm));
+  }
+  const chains = partChains(textParts(text).map((part) => ({ text: part })));
+  const orders = chains.map((chain) => normalizeForMatch(chain.map((p) => p.text).join('\n')));
   for (const rule of rules) {
     let m = rule.pattern.exec(norm);
-    for (let k = 0; !m && k < alternatives.length; k++)
-      m = rule.pattern.exec(alternatives[k] ?? '');
+    const more = rule.category === 'override' ? [alternatives, orders] : [alternatives];
+    for (const texts of more)
+      for (let k = 0; !m && k < texts.length; k++) m = rule.pattern.exec(texts[k] ?? '');
     if (m) {
       hits.push({
         ruleId: rule.id,
