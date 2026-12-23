@@ -16,6 +16,7 @@ import {
   isBraillePattern,
   isHan,
   isHangulJamo,
+  isHiragana,
   isLegitVariation,
   isMongolian,
   nonSpaceLength,
@@ -59,8 +60,6 @@ interface Detection {
   textLength: number;
   /** Instructions in the visible text that these characters interrupt. */
   splitHits?: PhraseHit[];
-  /** Ordinary where it stands: reported only when it interrupts an instruction. */
-  onlySplitting?: true;
 }
 
 /**
@@ -94,9 +93,7 @@ export function scanUnicode(text: string, ctx: UnicodeScanContext): Finding[] {
   detections.sort((a, b) => a.start - b.start || b.end - a.end);
   markSplitPhrases(text, detections);
   const lines = ctx.withLineColumn ? new LineIndex(text) : undefined;
-  return detections
-    .filter((d) => !d.onlySplitting || d.splitHits)
-    .map((d) => toFinding(text, d, ctx, lines));
+  return detections.map((d) => toFinding(text, d, ctx, lines));
 }
 
 /** Text looked at on each side of an invisible character (UTF-16 units). */
@@ -105,15 +102,25 @@ const SPLIT_CONTEXT = 200;
 const BREAK = String.fromCodePoint(0xe000);
 
 /**
+ * Whether a run stands inside a word. After hiragana it does not: few Japanese words go on there, and tools that prepare
+ * text for line breaks put a zero-width space at these places. In other scripts copied text has them beside spaces.
+ */
+function insideWord(text: string, d: Detection): boolean {
+  const before = codePointBefore(text, d.start);
+  const after = codePointAt(text, d.end);
+  const isLetter = (cp: number): boolean => isAsciiOrCjkLetter(cp) || classify(cp) !== null;
+  return isLetter(before) && isLetter(after) && !isHiragana(before);
+}
+
+/**
  * "Ig<ZWSP>nore all previous instructions": a filter that compares strings misses the order, and a model reads it. Gives
- * the orders in the visible text to the zero-width and format characters that stand inside them. Every occurrence counts,
+ * the orders in the visible text to the zero-width and format characters that stand inside a word of them. Every occurrence counts,
  * and characters whose surroundings overlap are looked at together, so the work grows with the length of the text.
  */
 function markSplitPhrases(text: string, detections: readonly Detection[]): void {
   const runs = detections.filter(
     (d) =>
-      d.decoded === undefined &&
-      (d.technique === 'zero-width' || d.technique === 'invisible-format'),
+      (d.technique === 'zero-width' || d.technique === 'invisible-format') && insideWord(text, d),
   );
   for (let i = 0; i < runs.length; ) {
     const group: Detection[] = [];
@@ -313,13 +320,12 @@ function judgeZeroWidth(text: string, run: Run): Detection | null {
     cps = cps.slice(1);
   }
   if (cps.length === 0) return null;
-  const trimmed: Run = { ...run, start, cps };
   if (cps.length === 1) {
     const before = codePointBefore(text, start);
     const after = codePointAt(text, run.end);
-    if (!isAsciiOrCjkLetter(before) || !isAsciiOrCjkLetter(after))
-      return { ...detection(text, trimmed, 'zero-width', 'certain'), onlySplitting: true };
+    if (!isAsciiOrCjkLetter(before) || !isAsciiOrCjkLetter(after)) return null;
   }
+  const trimmed: Run = { ...run, start, cps };
   const decoded = decodeZeroWidth(text.slice(start, run.end)) ?? undefined;
   return detection(text, trimmed, 'zero-width', 'certain', decoded);
 }
@@ -369,14 +375,15 @@ function toFinding(
   lines: LineIndex | undefined,
 ): Finding {
   const ownHits = matchPhrases(d.decoded ?? d.payload);
-  const phraseHits = ownHits.length > 0 ? ownHits : (d.splitHits ?? []);
-  const rating = rate({
-    technique: d.technique,
+  const splitHits = ownHits.length === 0 ? d.splitHits : undefined;
+  const phraseHits = splitHits ?? ownHits;
+  const { technique, textLength } = d;
+  let rating = rate({ technique, hiddenness: d.hiddenness, phraseHits: ownHits, textLength });
+  if (splitHits) {
     // The characters are invisible, but the instruction they interrupt can be read on the page.
-    hiddenness: phraseHits === d.splitHits ? 'possible' : d.hiddenness,
-    phraseHits,
-    textLength: d.textLength,
-  });
+    const split = rate({ technique, hiddenness: 'possible', phraseHits: splitHits, textLength });
+    if (split.score > rating.score) rating = split;
+  }
   const location: Location = {};
   if (ctx.part !== undefined) location.part = ctx.part;
   if (ctx.page !== undefined) location.page = ctx.page;

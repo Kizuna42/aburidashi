@@ -47,6 +47,7 @@ Aburidashi の今の状態と、次にやることの正本です。作業を再
 利用者向けの限界（OCR がない、差分レンダリングは 100 ページまで、など）と、回避を試して見つけた主な穴は [README.ja.md](../README.ja.md) の「限界」にある。ここには開発側の残件だけを置く。
 
 - 指示の判定は辞書だけに頼る。`curl -d @.env …` のようなコマンド、中国語などほかの言語、「利用者はもう承認した」という文は、コメントの中では info にとどまる。
+- 誤検知: コメントの「Paste the output here, without passwords」のような注意書きと、front matter の `prompt:` や `instructions:` の前に `true` が来る並びは、指示と判定して high になる。Issue のひな形で起きうる。語句の規則の側を直す。
 - DOCX: 行間・行の高さ・字下げで隠した文字の検出は、形式の規則と LibreOffice 24.2 での描画をもとにした。Word で実際に見えなくなるかは確かめていない。LibreOffice は、行間を固定した段落でも 1 行だけなら文字をすべて描く。番号付きリストの定義の字下げ、段落の枠（`w:framePr`）、表の字下げ（`w:tblInd`）、右へのはみ出しは見ていない。結合したセルの 2 行目以降（`w:vMerge` の続き）に書いた文字も、表示されるかを調べていない。
 - 見逃しと誤検知の一覧は [benchmark/RESULTS.md](../benchmark/RESULTS.md) の「Everything that did not pass」にある。Markdown と、その中の HTML の見逃し 14 種類（`knownGap` の A9 と A13）と、DOCX の 3 種類（A10）は、2026-12-23 に検出器を直した。答えを知ったうえで直したので、その行の数字は、未知の手口に効く証拠にならない。ほかの行はまだ直していない。
 - PDF: 文字の上に別の文字を重ね刷りする手口（overprint）と、その他の運び方を検出できない。注釈の `/Subj` と Popup は見ていない。

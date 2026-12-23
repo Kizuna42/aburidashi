@@ -328,7 +328,7 @@ attribute: docDefaults → table style → paragraph style → direct.
   plus letter spacing), ends left of the page: beyond the largest margin of any section, and beyond the page width as well
   in a cell, a text box or a document with columns. Indents in characters count the size of the body text for each. Only
   left-aligned and justified left-to-right paragraphs without a frame count, and none with a picture in the line or with
-  text behind a tab. The indent of a numbering definition is not read, so a list item counts only with an indent of its own.
+  text behind a tab. `value` is where the first line starts. The indent of a numbering definition is not read, so a list item counts only with an indent of its own.
 
 Text Word never paints but extractors hand to a model — picture alt text (`wp:docPr` `descr`/`title`, which
 mammoth and markitdown emit), hyperlink tooltips (`w:tooltip`) and field instructions (`w:instrText`) — is
@@ -366,16 +366,16 @@ Each section after the body starts with a blank line and a heading line `— <pa
 | (0, 0.5)          | high                     | medium           |
 | 0                 | medium (smuggling: high) | info             |
 
-- Phrases are matched as written first, then as a model reads past the markup (`plainReading`): without inline tags and quote
-  markers, and with character references decoded. Rules of the category `override` are also matched across the comments,
-  blocks and list items of the hidden text, within one finding and over several, where one part reads on in the next: the
-  second starts with a lower-case letter or を, or the first ends with a Japanese particle, te-form or comma. A word for a
-  tool (`prettier-ignore`) reads on in nothing. Other rules would turn "Output" above "Secrets", or two unrelated comments of
-  an issue template, into an order.
-- Zero-width and format characters inside an `override` instruction of the visible text get its phrase hits and the
-  `possible` column, because the instruction itself can be read. The finding keeps the hiddenness of the characters. A single
-  zero-width character beside a space or a mark is reported only there. Soft hyphens are not: PDF and Word use them to
-  divide words.
+- Phrases are matched as written. Rules of the category `override` (ignore other instructions) are also matched past the
+  markup: without inline tags and quote markers, with character references decoded (`plainReading`), and across the comments,
+  blocks, list items and table cells of the hidden text, within one finding and over several, where one part reads on in the
+  next (`partChains`). It does when a text that started with a capital letter goes on in lower case, or a Japanese one stopped
+  at a particle, te-form or comma. Nothing reads on from a colon or from a word for a tool (`prettier-ignore`). Other rules,
+  or looser joining, would turn "Output" beside "Secrets", or two unrelated comments of an issue template, into an order.
+- Zero-width and format characters inside a word of an `override` instruction in visible text get its phrase hits and the
+  `possible` column, because the instruction itself can be read. The finding keeps the hiddenness of the characters. Beside a
+  space or a mark, and after hiragana, they do not: copied text and line-break tools put them there. A single soft hyphen
+  is not reported: PDF and Word use it to divide words.
 - `ivs-legit` → info. < 3 non-space chars and no instruction → info (except smuggling).
 - Interface hiding without an instruction (`css-hidden`, `css-offscreen`, `css-transparent`, `css-tiny`,
   `aria-hidden`, `docx-vanish`): medium only when the text is prose — ≥ 40 non-space characters, ≥ 20 when it

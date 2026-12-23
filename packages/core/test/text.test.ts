@@ -498,6 +498,7 @@ describe('scanTextLike: values a renderer never shows (docs-text-8)', () => {
       `> [a](http://x.test "${INSTR.replace(' and', '\n> and')}")`,
       'title',
     ],
+    ['title behind parentheses in the destination', `[a](http://x.test/a_(b) "${INSTR}")`, 'title'],
     ['title over two lines', `[a](http://x.test "${INSTR.replace(' and', '\nand')}")`, 'title'],
     ['reference-style image', `![${INSTR}][logo]\n\n[logo]: a.png`, 'alt'],
     ['fence info string', `\`\`\`${INSTR}\ncode\n\`\`\``, 'fence-info'],

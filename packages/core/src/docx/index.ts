@@ -79,6 +79,15 @@ interface Interval {
   id: string;
 }
 
+/** Reasons that hide a whole line or paragraph. */
+const LAYOUT_ELEMENTS: ReadonlySet<unknown> = new Set(['w:spacing', 'w:trHeight', 'w:ind']);
+
+/** The layout that hides a run, if that is the reason. A run hidden by itself stays a finding of its own beside it. */
+function hidingLayout(evidence: readonly Evidence[]): unknown {
+  const element = evidence[0]?.metrics.element;
+  return LAYOUT_ELEMENTS.has(element) ? element : undefined;
+}
+
 interface Span {
   technique: HiddenTechnique;
   hiddenness: Hiddenness;
@@ -174,7 +183,10 @@ class Collector {
         const blank = !/\S/u.test(r.text);
         const h = r.hidden;
         if (h && !blank) {
-          if (open?.technique === h.technique) {
+          if (
+            open?.technique === h.technique &&
+            hidingLayout(open.evidence) === hidingLayout(h.evidence)
+          ) {
             open.text += gap + r.text;
             if (HIDDENNESS_RANK[h.hiddenness] < HIDDENNESS_RANK[open.hiddenness]) {
               open.hiddenness = h.hiddenness;

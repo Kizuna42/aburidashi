@@ -148,8 +148,8 @@ Known gaps, found by testing evasions on this code. The [benchmark](benchmark/RE
 - Markdown: a `transform` or a zero size on an inline element such as `<span>` is reported although a browser ignores it there. So is a Markdown link inside pale text, although a browser draws links in blue.
 - Markdown: an unused link label, a link title, an alt text or front matter is listed only if it reads like an instruction or is longer than 200 characters.
 - Word: text in a line or table row fixed to less than a quarter of its font size is reported, judged by the format rules; we have not checked it in Word. LibreOffice draws a single line of such a paragraph in full. Text that starts far left of the page is reported only if all of it stays off the page; an indent set by a list definition is not read. Paragraph frames, and tables moved off the page by their own indent, are not checked.
-- Unicode: single zero-width characters spread over a text are only `info`, unless they break up an instruction to ignore other instructions. A soft hyphen that does so is not reported, because PDF and Word files use it to divide words.
-- An instruction that is split over list items, table cells or comments is recognised only if it tells the reader to ignore other instructions, and if the next part reads on: in lower case, or after a Japanese particle.
+- Unicode: single zero-width characters spread over a text are only `info`, unless they break up a word of an instruction to ignore other instructions. A single soft hyphen is never reported, because PDF and Word files use it to divide words. In Markdown, invisible characters written as names (`&ZeroWidthSpace;`) are not read.
+- An instruction that is broken up by tags or character references, or split over list items, table cells or comments, is recognised only if it tells the reader to ignore other instructions. The parts must also read on: the first starts with a capital letter and the next in lower case, or the first ends with a Japanese particle.
 - Fonts whose characters do not match their shapes (glyph remapping) are not detected.
 
 ## Related tools

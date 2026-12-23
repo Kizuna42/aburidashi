@@ -88,8 +88,11 @@ interface ParaCtx extends Ctx {
   pStyle?: string | undefined;
   pShd?: Fill | undefined;
   layout: ParaProps;
-  /** Upper estimate of the length of the paragraph's text on one line, in points, and whether a tab follows it so far. */
-  extent: { pt: number; tab: boolean };
+  /**
+   * Upper estimate of the length of the paragraph's text on one line, in points, without the white space that follows it so
+   * far, and whether that has a tab.
+   */
+  extent: { pt: number; blankPt: number; tab: boolean };
   /** Field instructions (w:instrText) seen in this paragraph, flushed at its end. */
   field?: { text: string };
 }
@@ -247,7 +250,7 @@ function paragraphContext(pPr: Element | undefined, ctx: Ctx): ParaCtx {
     if (direct.leftPt === undefined) delete layout.leftPt;
     if (direct.leftChars === undefined) delete layout.leftChars;
   }
-  const extent = { pt: 0, tab: false };
+  const extent = { pt: 0, blankPt: 0, tab: false };
   return { ...ctx, pStyle, pShd, layout, extent, field: { text: '' } };
 }
 
@@ -268,9 +271,13 @@ function paragraph(p: Element, ctx: Ctx, out: Para[]): void {
 /** Adds the text of a run to the estimated length of the paragraph. A tab before more text may reach any tab stop. */
 function extend(extent: ParaCtx['extent'], text: string, { emPt, gapPt }: RunFormat): void {
   for (const ch of text) {
+    const width = ((ch.codePointAt(0) ?? 0) < 0x250 ? 0.7 : 1) * emPt + Math.max(0, gapPt);
     if (ch === '\t') extent.tab = true;
-    else if (extent.tab && /\S/u.test(ch)) extent.pt = Number.POSITIVE_INFINITY;
-    else extent.pt += ((ch.codePointAt(0) ?? 0) < 0x250 ? 0.7 : 1) * emPt + Math.max(0, gapPt);
+    else if (/\s/u.test(ch)) extent.blankPt += width;
+    else {
+      extent.pt += extent.tab ? Number.POSITIVE_INFINITY : extent.blankPt + width;
+      extent.blankPt = 0;
+    }
   }
 }
 
@@ -289,17 +296,18 @@ function indentPt(
  */
 function leftOfPage(pctx: ParaCtx): HiddenRun | undefined {
   const { env, layout, extent } = pctx;
-  const left = indentPt(layout.leftPt, layout.leftChars, env);
-  const first = indentPt(layout.firstPt, layout.firstChars, env) ?? 0;
-  if (left === undefined || layout.bidi || layout.framed) return undefined;
+  if (layout.bidi || layout.framed) return undefined;
   if (!['left', 'start', 'both'].includes(layout.align ?? 'left')) return undefined;
-  const start = left + Math.max(0, first);
+  // Text that ends left of the page is on the first line: a line ends at the right margin.
+  const start =
+    (indentPt(layout.leftPt, layout.leftChars, env) ?? 0) +
+    (indentPt(layout.firstPt, layout.firstChars, env) ?? 0);
   const room = env.leftRoomPt + (pctx.nested ? env.pageWidthPt : 0);
   if (start + extent.pt > -room) return undefined;
   return {
     technique: 'off-page',
     hiddenness: 'likely',
-    evidence: [xmlEvidence('w:ind', `${round2(left)}pt`)],
+    evidence: [xmlEvidence('w:ind', `${round2(start)}pt`)],
   };
 }
 
