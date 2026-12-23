@@ -90,9 +90,9 @@ interface ParaCtx extends Ctx {
   layout: ParaProps;
   /**
    * Upper estimate of the length of the paragraph's text on one line, in points, without the white space that follows it so
-   * far, and whether that has a tab.
+   * far, whether that has a tab, and whether the text has a line break.
    */
-  extent: { pt: number; blankPt: number; tab: boolean };
+  extent: { pt: number; blankPt: number; tab: boolean; lines: boolean };
   /** Field instructions (w:instrText) seen in this paragraph, flushed at its end. */
   field?: { text: string };
 }
@@ -250,7 +250,7 @@ function paragraphContext(pPr: Element | undefined, ctx: Ctx): ParaCtx {
     if (direct.leftPt === undefined) delete layout.leftPt;
     if (direct.leftChars === undefined) delete layout.leftChars;
   }
-  const extent = { pt: 0, blankPt: 0, tab: false };
+  const extent = { pt: 0, blankPt: 0, tab: false, lines: false };
   return { ...ctx, pStyle, pShd, layout, extent, field: { text: '' } };
 }
 
@@ -272,6 +272,7 @@ function paragraph(p: Element, ctx: Ctx, out: Para[]): void {
 function extend(extent: ParaCtx['extent'], text: string, { emPt, gapPt }: RunFormat): void {
   for (const ch of text) {
     const width = ((ch.codePointAt(0) ?? 0) < 0x250 ? 0.7 : 1) * emPt + Math.max(0, gapPt);
+    if (ch === '\n') extent.lines = true;
     if (ch === '\t') extent.tab = true;
     else if (/\s/u.test(ch)) extent.blankPt += width;
     else {
@@ -298,10 +299,10 @@ function leftOfPage(pctx: ParaCtx): HiddenRun | undefined {
   const { env, layout, extent } = pctx;
   if (layout.bidi || layout.framed) return undefined;
   if (!['left', 'start', 'both'].includes(layout.align ?? 'left')) return undefined;
-  // Text that ends left of the page is on the first line: a line ends at the right margin.
-  const start =
-    (indentPt(layout.leftPt, layout.leftChars, env) ?? 0) +
-    (indentPt(layout.firstPt, layout.firstChars, env) ?? 0);
+  const left = indentPt(layout.leftPt, layout.leftChars, env) ?? 0;
+  const first = indentPt(layout.firstPt, layout.firstChars, env) ?? 0;
+  // Text that ends left of the page fills no line, so all of it is on the first one, unless there are line breaks.
+  const start = left + (extent.lines ? Math.max(0, first) : first);
   const room = env.leftRoomPt + (pctx.nested ? env.pageWidthPt : 0);
   if (start + extent.pt > -room) return undefined;
   return {

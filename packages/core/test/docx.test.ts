@@ -654,6 +654,14 @@ describe('scanDocx: docx-tiny', () => {
     expect(found.map((f) => f.severity).sort()).toEqual(['critical', 'medium']);
   });
 
+  it('knows that only the first line of a paragraph hangs', async () => {
+    const lines = `${r('short')}<w:r><w:br/></w:r>${r('second line')}`;
+    const count = async (ind: string): Promise<number> =>
+      (await scan({ body: p(`<w:pPr><w:ind ${ind}/></w:pPr>`, lines) })).findings.length;
+    expect(await count('w:left="0" w:hanging="20000"')).toBe(0);
+    expect(await count('w:left="-20000" w:hanging="720"')).toBe(1);
+  });
+
   it('takes a line height without a rule as a multiple, whatever the style says', async () => {
     const styles =
       '<w:style w:type="paragraph" w:styleId="Big"><w:pPr><w:spacing w:line="1440" w:lineRule="exact"/></w:pPr><w:rPr><w:sz w:val="144"/></w:rPr></w:style>';
