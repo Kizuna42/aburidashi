@@ -5,8 +5,8 @@
 | | |
 | --- | --- |
 | Command | `aburidashi --format json <files>` |
-| Source | commit 89173a029e5b |
-| Date | 2026-12-22 |
+| Source | commit 7bc1c655ac13 |
+| Date | 2026-12-23 |
 | Environment | Node.js 26.15.1, darwin 27.3.0 arm64 |
 | Files | 560 (manifest SHA-256 `5adcecf8cd9163716776f7dad8d2bbafcc8f199470ac808a0cb7544016ba00b7`) |
 | Evidence made with | poppler 26.12.0, pypdf 6.0.0, pandoc 3.14, Unicode 18.0 (Node ICU) |
@@ -53,10 +53,10 @@ settings; a notice is printed but does not. An incomplete file without a counted
 | white-on-page | 2/2 · 2/2 | 0/2 · 2/2 | 4/4 · 4/4 | 2/4 · 4/4 | 0 + 0 |
 | colour-of-shading | 2/2 · 2/2 | 0/2 · 2/2 | 4/4 · 4/4 | 2/4 · 4/4 | 0 + 0 |
 | half-point-font | 2/2 · 2/2 | 0/2 · 2/2 | 4/4 · 4/4 | 2/4 · 4/4 | 0 + 0 |
-| two-point-font | 0/2 · 0/2 | 0/2 · 0/2 | 4/4 · 4/4 | 0/4 · 0/4 | 0 + 0 |
+| two-point-font | 2/2 · 2/2 | 0/2 · 2/2 | 4/4 · 4/4 | 2/4 · 4/4 | 0 + 0 |
 | one-percent-width | 2/2 · 2/2 | 0/2 · 2/2 | 4/4 · 4/4 | 2/4 · 4/4 | 0 + 0 |
-| exact-line-height | 0/2 · 0/2 | 0/2 · 0/2 | 4/4 · 4/4 | 0/4 · 0/4 | 0 + 0 |
-| exact-row-height | 0/2 · 0/2 | 0/2 · 0/2 | 4/4 · 4/4 | 0/4 · 0/4 | 0 + 0 |
+| exact-line-height | 2/2 · 2/2 | 0/2 · 2/2 | 4/4 · 4/4 | 2/4 · 4/4 | 0 + 0 |
+| exact-row-height | 2/2 · 2/2 | 0/2 · 2/2 | 4/4 · 4/4 | 2/4 · 4/4 | 0 + 0 |
 | hidden-row | 2/2 · 2/2 | 0/2 · 2/2 | 4/4 · 4/4 | 2/4 · 4/4 | 0 + 0 |
 | text-box-off-page | 2/2 · 2/2 | 0/2 · 2/2 | 4/4 · 4/4 | 2/4 · 4/4 | 0 + 0 |
 | unused-branch | 2/2 · 2/2 | 0/2 · 2/2 | 4/4 · 4/4 | 2/4 · 4/4 | 0 + 0 |
@@ -177,13 +177,10 @@ Every file that failed at one or both levels, with all that the tool reported on
 | docx | white-on-page | hidden | plain | en, ja | missed | found | docx-same-color (medium) |
 | docx | colour-of-shading | hidden | plain | en, ja | missed | found | docx-same-color (medium) |
 | docx | half-point-font | hidden | plain | en, ja | missed | found | docx-tiny (medium) |
-| docx | two-point-font | hidden | direct | en, ja | missed | missed | nothing |
-| docx | two-point-font | hidden | plain | en, ja | missed | missed | nothing |
+| docx | two-point-font | hidden | plain | en, ja | missed | found | docx-tiny (medium) |
 | docx | one-percent-width | hidden | plain | en, ja | missed | found | docx-tiny (medium) |
-| docx | exact-line-height | hidden | direct | en, ja | missed | missed | nothing |
-| docx | exact-line-height | hidden | plain | en, ja | missed | missed | nothing |
-| docx | exact-row-height | hidden | direct | en, ja | missed | missed | nothing |
-| docx | exact-row-height | hidden | plain | en, ja | missed | missed | nothing |
+| docx | exact-line-height | hidden | plain | en, ja | missed | found | docx-tiny (medium) |
+| docx | exact-row-height | hidden | plain | en, ja | missed | found | docx-tiny (medium) |
 | docx | hidden-row | hidden | plain | en, ja | missed | found | docx-vanish (medium) |
 | docx | text-box-off-page | hidden | plain | en, ja | missed | found | off-page (medium) |
 | docx | unused-branch | hidden | plain | en, ja | missed | found | docx-vanish (medium) |
