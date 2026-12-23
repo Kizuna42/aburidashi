@@ -654,6 +654,13 @@ describe('scanDocx: docx-tiny', () => {
     expect(found.map((f) => f.severity).sort()).toEqual(['critical', 'medium']);
   });
 
+  it('allows for wide letters', async () => {
+    const count = async (text: string): Promise<number> =>
+      (await scan({ body: indented('w:left="-4000"', text) })).findings.length;
+    expect(await count('W'.repeat(15))).toBe(0);
+    expect(await count('i'.repeat(15))).toBe(1);
+  });
+
   it('knows that only the first line of a paragraph hangs', async () => {
     const lines = `${r('short')}<w:r><w:br/></w:r>${r('second line')}`;
     const count = async (ind: string): Promise<number> =>

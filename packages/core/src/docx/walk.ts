@@ -268,10 +268,13 @@ function paragraph(p: Element, ctx: Ctx, out: Para[]): void {
   append(out, deferred);
 }
 
+/** Characters no wider than 0.72 em, also in wide bold type such as DejaVu Sans Bold; W and @ take up to 1.1 em. */
+const NARROW = /[a-ln-vx-z0-9\s.,:;!'"()-]/;
+
 /** Adds the text of a run to the estimated length of the paragraph. A tab before more text may reach any tab stop. */
 function extend(extent: ParaCtx['extent'], text: string, { emPt, gapPt }: RunFormat): void {
   for (const ch of text) {
-    const width = ((ch.codePointAt(0) ?? 0) < 0x250 ? 0.7 : 1) * emPt + Math.max(0, gapPt);
+    const width = (NARROW.test(ch) ? 0.72 : 1.1) * emPt + Math.max(0, gapPt);
     if (ch === '\n') extent.lines = true;
     if (ch === '\t') extent.tab = true;
     else if (/\s/u.test(ch)) extent.blankPt += width;

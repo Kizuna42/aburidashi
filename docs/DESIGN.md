@@ -324,7 +324,7 @@ attribute: docDefaults → table style → paragraph style → direct.
   `docx-tiny`. A cell merged downwards has the height of all its rows, and a nested table is bounded by the row around it.
   LibreOffice 24.2 leaves no trace of 10 pt text in a row of 1 pt and one row of pixels at 2.4 pt, but draws a single line of
   fixed height in full. Not checked in Word. Zero and negative heights are not reported.
-- A negative `w:ind` is `off-page` when the text, estimated generously (0.7 em for each Latin character, 1 em for others,
+- A negative `w:ind` is `off-page` when the text, estimated generously (0.72 em for most small letters and digits, 1.1 em for others,
   plus letter spacing), ends left of the page: beyond the largest margin of any section, and beyond the page width as well
   in a cell, a text box or a document with columns. Indents in characters count the size of the body text for each. Only
   left-aligned and justified left-to-right paragraphs without a frame count, and none with a picture in the line or with
