@@ -345,7 +345,10 @@ export const ja: Dict = {
       label: '背景と同色（Word）',
       explain: 'ページや網掛けと同じ色で書かれた文字です。',
     },
-    'docx-tiny': { label: '極小文字（Word）', explain: '1pt 前後の極小サイズで書かれた文字です。' },
+    'docx-tiny': {
+      label: '極小文字（Word）',
+      explain: '読み取れないほど小さい文字か、行や表の行の高さで押しつぶされた文字です。',
+    },
     'docx-comment': {
       label: 'コメント（Word）',
       explain: 'Word のコメント欄の文字です。印刷や閲覧では本文に出ませんが、抽出されます。',

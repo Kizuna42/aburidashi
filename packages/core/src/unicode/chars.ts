@@ -79,6 +79,7 @@ function matches(re: RegExp, cp: number): boolean {
 }
 
 export const isHan = (cp: number): boolean => matches(HAN, cp);
+export const isHiragana = (cp: number): boolean => matches(/\p{Script=Hiragana}/u, cp);
 export const isMongolian = (cp: number): boolean => matches(MONGOLIAN, cp);
 export const isAsciiOrCjkLetter = (cp: number): boolean => matches(ASCII_OR_CJK, cp);
 export const hasRtlLetter = (s: string): boolean => RTL_LETTER.test(s);

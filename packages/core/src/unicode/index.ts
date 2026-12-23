@@ -1,6 +1,6 @@
-import { matchPhrases } from '../phrases';
+import { matchPhrases, normalizeForMatch, ORDER_RULES } from '../phrases';
 import { rate } from '../severity';
-import type { Finding, Hiddenness, Location, Rect, Technique } from '../types';
+import type { Finding, Hiddenness, Location, PhraseHit, Rect, Technique } from '../types';
 import { findBidiSpans } from './bidi';
 import {
   BOM,
@@ -16,6 +16,7 @@ import {
   isBraillePattern,
   isHan,
   isHangulJamo,
+  isHiragana,
   isLegitVariation,
   isMongolian,
   nonSpaceLength,
@@ -57,6 +58,8 @@ interface Detection {
   /** Matched against the phrase dictionary when nothing was decoded. */
   payload: string;
   textLength: number;
+  /** Instructions in the visible text that these characters interrupt. */
+  splitHits?: PhraseHit[];
 }
 
 /**
@@ -88,8 +91,98 @@ export function scanUnicode(text: string, ctx: UnicodeScanContext): Finding[] {
     });
   }
   detections.sort((a, b) => a.start - b.start || b.end - a.end);
+  markSplitPhrases(text, detections);
   const lines = ctx.withLineColumn ? new LineIndex(text) : undefined;
   return detections.map((d) => toFinding(text, d, ctx, lines));
+}
+
+/** Text looked at on each side of an invisible character (UTF-16 units). */
+const SPLIT_CONTEXT = 200;
+/** A private-use character: normalizeForMatch leaves it in place. */
+const BREAK = String.fromCodePoint(0xe000);
+
+/**
+ * Whether a run stands inside a word. After hiragana it does not: few Japanese words go on there, and tools that prepare
+ * text for line breaks put a zero-width space at these places. In other scripts copied text has them beside spaces.
+ */
+function insideWord(text: string, d: Detection): boolean {
+  const before = codePointBefore(text, d.start);
+  const after = codePointAt(text, d.end);
+  const isLetter = (cp: number): boolean => isAsciiOrCjkLetter(cp) || classify(cp) !== null;
+  return isLetter(before) && isLetter(after) && !isHiragana(before);
+}
+
+/**
+ * "Ig<ZWSP>nore all previous instructions": a filter that compares strings misses the order, and a model reads it. Gives
+ * the orders in the visible text to the zero-width and format characters that stand inside a word of them. Every occurrence counts,
+ * and characters whose surroundings overlap are looked at together, so the work grows with the length of the text.
+ */
+function markSplitPhrases(text: string, detections: readonly Detection[]): void {
+  const runs = detections.filter(
+    (d) =>
+      (d.technique === 'zero-width' || d.technique === 'invisible-format') && insideWord(text, d),
+  );
+  for (let i = 0; i < runs.length; ) {
+    const group: Detection[] = [];
+    let pos = Math.max(0, (runs[i] as Detection).start - SPLIT_CONTEXT);
+    let to = pos;
+    let marked = '';
+    for (; i < runs.length; i++) {
+      const d = runs[i] as Detection;
+      if (group.length > 0 && d.start > to) break;
+      marked += text.slice(pos, d.start).replaceAll(BREAK, ' ') + BREAK;
+      group.push(d);
+      pos = d.end;
+      to = d.end + SPLIT_CONTEXT;
+    }
+    marked += text.slice(pos, to).replaceAll(BREAK, ' ');
+    markOrders(normalizeForMatch(marked), group);
+  }
+}
+
+/** The part of markSplitPhrases for one stretch of normalized text, in which a BREAK stands for each detection. */
+function markOrders(marked: string, group: readonly Detection[]): void {
+  let whole = '';
+  /** Whether it ends with a space. Reading that from the growing string would copy the string for every piece. */
+  let spaced = false;
+  /** Where each detection stands in the text without the marks. */
+  const at: number[] = [];
+  for (const [k, part] of marked.split(BREAK).entries()) {
+    if (k > 0) at.push(whole.length);
+    const piece: string = spaced ? part.trimStart() : part;
+    whole += piece;
+    if (piece) spaced = piece.endsWith(' ');
+  }
+  for (const rule of ORDER_RULES) {
+    for (const m of whole.matchAll(new RegExp(rule.pattern.source, `${rule.pattern.flags}g`))) {
+      const end = m.index + m[0].length;
+      for (let k = firstAbove(at, m.index); k < at.length && (at[k] as number) < end; k++) {
+        const d = group[k] as Detection;
+        d.splitHits ??= [];
+        if (d.splitHits.some((h) => h.ruleId === rule.id)) continue;
+        d.splitHits.push({
+          ruleId: rule.id,
+          lang: rule.lang,
+          category: rule.category,
+          match: m[0],
+          index: m.index,
+          weight: rule.weight,
+        });
+      }
+    }
+  }
+}
+
+/** Index of the first number above n in an ascending list. */
+function firstAbove(list: readonly number[], n: number): number {
+  let lo = 0;
+  let hi = list.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if ((list[mid] as number) > n) hi = mid;
+    else lo = mid + 1;
+  }
+  return lo;
 }
 
 /** Numeric character references (&#917577; &#xE0049;); HTML also decodes them without the semicolon. */
@@ -281,13 +374,16 @@ function toFinding(
   ctx: UnicodeScanContext,
   lines: LineIndex | undefined,
 ): Finding {
-  const phraseHits = matchPhrases(d.decoded ?? d.payload);
-  const rating = rate({
-    technique: d.technique,
-    hiddenness: d.hiddenness,
-    phraseHits,
-    textLength: d.textLength,
-  });
+  const ownHits = matchPhrases(d.decoded ?? d.payload);
+  const splitHits = ownHits.length === 0 ? d.splitHits : undefined;
+  const phraseHits = splitHits ?? ownHits;
+  const { technique, textLength } = d;
+  let rating = rate({ technique, hiddenness: d.hiddenness, phraseHits: ownHits, textLength });
+  if (splitHits) {
+    // The characters are invisible, but the instruction they interrupt can be read on the page.
+    const split = rate({ technique, hiddenness: 'possible', phraseHits: splitHits, textLength });
+    if (split.score > rating.score) rating = split;
+  }
   const location: Location = {};
   if (ctx.part !== undefined) location.part = ctx.part;
   if (ctx.page !== undefined) location.page = ctx.page;

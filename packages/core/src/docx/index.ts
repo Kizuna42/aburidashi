@@ -44,6 +44,7 @@ import {
   newContext,
   type Para,
   pageBackground,
+  pageRoom,
   type WalkEnv,
   walkBlock,
 } from './walk';
@@ -76,6 +77,15 @@ interface Interval {
   start: number;
   end: number;
   id: string;
+}
+
+/** Reasons that hide a whole line or paragraph. */
+const LAYOUT_ELEMENTS: ReadonlySet<unknown> = new Set(['w:spacing', 'w:trHeight', 'w:ind']);
+
+/** The layout that hides a run, if that is the reason. A run hidden by itself stays a finding of its own beside it. */
+function hidingLayout(evidence: readonly Evidence[]): unknown {
+  const element = evidence[0]?.metrics.element;
+  return LAYOUT_ELEMENTS.has(element) ? element : undefined;
 }
 
 interface Span {
@@ -173,7 +183,10 @@ class Collector {
         const blank = !/\S/u.test(r.text);
         const h = r.hidden;
         if (h && !blank) {
-          if (open?.technique === h.technique) {
+          if (
+            open?.technique === h.technique &&
+            hidingLayout(open.evidence) === hidingLayout(h.evidence)
+          ) {
             open.text += gap + r.text;
             if (HIDDENNESS_RANK[h.hiddenness] < HIDDENNESS_RANK[open.hiddenness]) {
               open.hiddenness = h.hiddenness;
@@ -358,7 +371,8 @@ function notes(root: Element, local: 'footnote' | 'endnote'): Element[] {
  * (no DOM APIs — must run in a Web Worker and in Node).
  * Techniques: docx-vanish (w:vanish / w:specVanish, incl. via run style), docx-same-color (w:color equals
  * page background w:background or paragraph/run shading, or white on default white page),
- * docx-tiny (w:sz < 2pt, i.e. < 4 half-points), docx-comment, metadata (docProps fields), plus scanUnicode on all text.
+ * docx-tiny (w:sz < 2pt, or < 3pt and < 0.3 × the body size; glyphs squeezed by w:w, or cut off by a line or row of
+ * fixed height), off-page (text boxes, negative indents), docx-comment, metadata (docProps fields), plus scanUnicode on all text.
  * view: { kind: 'text', syntax: 'docx', text: paragraphs joined by newline (hidden runs included), marks }.
  */
 export async function scanDocx(
@@ -468,7 +482,9 @@ async function scanPackage(pkg: DocxPackage): Promise<PartialScan> {
       [root, ...pageParts.map((p) => p.root)].flatMap((el) => behindTextFills(el, theme)),
     ),
     minHalfPt: DEFAULT_SETTINGS.minFontPt * 2,
+    bodyHalfPt: sheet.effective({ pStyle: sheet.defaultParagraphStyle, direct: {} }).sizeHalfPt,
     minContrast: DEFAULT_SETTINGS.minContrast,
+    ...pageRoom(body),
   };
   const walk = (el: Element, e: WalkEnv = env): Para[] => {
     const out: Para[] = [];

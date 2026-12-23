@@ -359,7 +359,10 @@ export const en: Dict = {
       label: 'Same colour as background (Word)',
       explain: 'Runs coloured like the page or their shading.',
     },
-    'docx-tiny': { label: 'Tiny text (Word)', explain: 'Runs set at about one point.' },
+    'docx-tiny': {
+      label: 'Tiny text (Word)',
+      explain: 'Text too small to read, or squeezed flat by its line or table row.',
+    },
     'docx-comment': {
       label: 'Comment (Word)',
       explain: 'Text in Word comments — absent from the body when read, present when extracted.',

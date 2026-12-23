@@ -38,10 +38,32 @@ export interface RunProps {
   szCs?: number;
   /** horizontal scale, percent */
   w?: number;
+  /** w:spacing: extra space after each character, points */
+  gapPt?: number;
   shd?: Fill;
   highlight?: Fill;
   cs?: boolean;
   rtl?: boolean;
+}
+
+/** Paragraph layout as written at one level of the style hierarchy (undefined = not set). Lengths in points. */
+export interface ParaProps {
+  /** w:spacing w:lineRule; only 'exact' can cut glyphs off. */
+  lineRule?: string;
+  linePt?: number;
+  /** w:ind w:left (w:start). */
+  leftPt?: number;
+  /** w:ind w:firstLine, or w:hanging as a negative number. */
+  firstPt?: number;
+  /** The same in characters (w:leftChars, w:firstLineChars, w:hangingChars ÷ 100). Unless zero they win over the lengths. */
+  leftChars?: number;
+  firstChars?: number;
+  /** w:jc */
+  align?: string;
+  /** w:bidi: "left" is then the right-hand side. */
+  bidi?: boolean;
+  /** w:framePr gives the paragraph a place of its own. */
+  framed?: true;
 }
 
 /** Resolved properties of one run. */
@@ -56,6 +78,7 @@ export interface EffectiveRun {
   sizeHalfPt: number;
   sizeElement: 'w:sz' | 'w:szCs';
   scalePct: number;
+  gapPt: number;
   shd?: Fill;
   highlight?: Fill;
 }
@@ -98,12 +121,55 @@ const POINTS_PER_UNIT: Readonly<Record<string, number>> = {
   mm: 72 / 25.4,
 };
 
+/** A number with an optional unit; undefined when it is neither. Trimmed first: \s* on both sides of the unit is quadratic. */
+function measure(value: string | undefined): { n: number; unit: number | undefined } | undefined {
+  const m = /^(-?\d+(?:\.\d+)?)\s*(pt|pc|pi|in|cm|mm)?$/.exec(value?.trim() ?? '');
+  const n = Number(m?.[1]);
+  if (!m || !Number.isFinite(n)) return undefined;
+  return { n, unit: m[2] ? POINTS_PER_UNIT[m[2]] : undefined };
+}
+
 /** ST_HpsMeasure: half-points, or a universal measure such as '1.5pt'. */
 function halfPoints(value: string | undefined): number | undefined {
-  const m = /^\s*(\d+(?:\.\d+)?)\s*(pt|pc|pi|in|cm|mm)?\s*$/.exec(value ?? '');
+  const m = measure(value);
+  if (!m || m.n < 0) return undefined;
+  return m.unit === undefined ? m.n : m.n * 2 * m.unit;
+}
+
+/** ST_SignedTwipsMeasure in points: twentieths of a point, or a universal measure such as '-3in'. */
+export function twipsToPt(value: string | undefined): number | undefined {
+  const m = measure(value);
   if (!m) return undefined;
-  const n = Number(m[1]);
-  return m[2] ? n * 2 * (POINTS_PER_UNIT[m[2]] ?? 1) : n;
+  return m.unit === undefined ? m.n / 20 : m.n * m.unit;
+}
+
+export function parseParaProps(pPr: Element | undefined): ParaProps {
+  const p: ParaProps = {};
+  if (!pPr) return p;
+  const spacing = child(pPr, 'w', 'spacing');
+  const line = twipsToPt(attr(spacing, 'w', 'line'));
+  // A line height without a rule is a multiple of the line, also when a style below sets 'exact'.
+  const lineRule = attr(spacing, 'w', 'lineRule') ?? (line === undefined ? undefined : 'auto');
+  if (lineRule !== undefined) p.lineRule = lineRule;
+  if (line !== undefined) p.linePt = line;
+  const ind = child(pPr, 'w', 'ind');
+  const left = twipsToPt(attr(ind, 'w', 'left') ?? attr(ind, 'w', 'start'));
+  if (left !== undefined) p.leftPt = left;
+  const hanging = twipsToPt(attr(ind, 'w', 'hanging'));
+  const first = hanging === undefined ? twipsToPt(attr(ind, 'w', 'firstLine')) : -hanging;
+  if (first !== undefined) p.firstPt = first;
+  const leftChars = intAttr(ind, 'w', 'leftChars') ?? intAttr(ind, 'w', 'startChars');
+  if (leftChars !== undefined) p.leftChars = leftChars / 100;
+  const hangingChars = intAttr(ind, 'w', 'hangingChars');
+  const firstChars =
+    hangingChars === undefined ? intAttr(ind, 'w', 'firstLineChars') : -hangingChars;
+  if (firstChars !== undefined) p.firstChars = firstChars / 100;
+  const align = attr(child(pPr, 'w', 'jc'), 'w', 'val');
+  if (align !== undefined) p.align = align;
+  const bidi = onOff(child(pPr, 'w', 'bidi'));
+  if (bidi !== undefined) p.bidi = bidi;
+  if (child(pPr, 'w', 'framePr')) p.framed = true;
+  return p;
 }
 
 /** w:shd → the colour a viewer paints (pattern colour mixed into the fill). */
@@ -166,6 +232,8 @@ export function parseRunProps(rPr: Element | undefined, theme: Theme): RunProps 
   if (szCs !== undefined) p.szCs = szCs;
   const w = Number.parseFloat(attr(child(rPr, 'w', 'w'), 'w', 'val') ?? '');
   if (w > 0) p.w = w;
+  const gap = twipsToPt(attr(child(rPr, 'w', 'spacing'), 'w', 'val'));
+  if (gap !== undefined) p.gapPt = gap;
   const shd = parseShd(child(rPr, 'w', 'shd'), theme);
   if (shd) p.shd = shd;
   const hl = attr(child(rPr, 'w', 'highlight'), 'w', 'val');
@@ -219,12 +287,14 @@ export const TABLE_CONDITIONS: readonly TableCondition[] = [
 
 interface CondFormat {
   rPr: RunProps;
+  pPr: ParaProps;
   shd?: Fill;
 }
 
 export interface TableStyle {
   id: string;
   rPr: RunProps;
+  pPr: ParaProps;
   /** table-level shading behind all cells */
   tblShd?: Fill;
   /** default cell shading */
@@ -245,6 +315,7 @@ interface StyleDef {
 export interface StyleChain {
   id: string;
   rPr: RunProps;
+  pPr: ParaProps;
   /** style in the chain that set w:vanish on (provenance for evidence) */
   vanishStyle?: string;
   pShd?: Fill;
@@ -254,6 +325,7 @@ const MAX_CHAIN = 32;
 
 export class StyleSheet {
   readonly docDefaults: RunProps;
+  readonly paraDefaults: ParaProps;
   readonly defaultParagraphStyle?: string;
   readonly defaultCharacterStyle?: string;
   readonly defaultTableStyle?: string;
@@ -266,8 +338,9 @@ export class StyleSheet {
     private readonly theme: Theme,
   ) {
     const root = styles?.documentElement;
-    const rPrDefault = child(child(root ?? undefined, 'w', 'docDefaults'), 'w', 'rPrDefault');
-    this.docDefaults = parseRunProps(child(rPrDefault, 'w', 'rPr'), theme);
+    const defaults = child(root ?? undefined, 'w', 'docDefaults');
+    this.docDefaults = parseRunProps(child(child(defaults, 'w', 'rPrDefault'), 'w', 'rPr'), theme);
+    this.paraDefaults = parseParaProps(child(child(defaults, 'w', 'pPrDefault'), 'w', 'pPr'));
     if (!root) return;
     for (const el of childrenNamed(root, 'w', 'style')) {
       const id = attr(el, 'w', 'styleId');
@@ -303,12 +376,14 @@ export class StyleSheet {
     if (!id) return undefined;
     const cached = this.chains.get(id);
     if (cached) return cached;
-    const result: StyleChain = { id, rPr: {} };
+    const result: StyleChain = { id, rPr: {}, pPr: {} };
     for (const def of this.lineage(id)) {
       const rPr = parseRunProps(child(def.el, 'w', 'rPr'), this.theme);
       result.rPr = mergeProps(result.rPr, rPr);
       if (rPr.vanish === true) result.vanishStyle = def.id;
-      const shd = parseShd(child(child(def.el, 'w', 'pPr'), 'w', 'shd'), this.theme);
+      const pPr = child(def.el, 'w', 'pPr');
+      result.pPr = { ...result.pPr, ...parseParaProps(pPr) };
+      const shd = parseShd(child(pPr, 'w', 'shd'), this.theme);
       if (shd) result.pShd = shd;
     }
     if (!result.rPr.vanish) delete result.vanishStyle;
@@ -326,6 +401,7 @@ export class StyleSheet {
       return undefined;
     }
     let rPr: RunProps = {};
+    let pPr: ParaProps = {};
     let tblShd: Fill | undefined;
     let tcShd: Fill | undefined;
     let rowBand = 1;
@@ -333,6 +409,7 @@ export class StyleSheet {
     const cond = new Map<TableCondition, CondFormat>();
     for (const def of lineage) {
       rPr = mergeProps(rPr, parseRunProps(child(def.el, 'w', 'rPr'), this.theme));
+      pPr = { ...pPr, ...parseParaProps(child(def.el, 'w', 'pPr')) };
       const tblPr = child(def.el, 'w', 'tblPr');
       tblShd = parseShd(child(tblPr, 'w', 'shd'), this.theme) ?? tblShd;
       tcShd = parseShd(child(child(def.el, 'w', 'tcPr'), 'w', 'shd'), this.theme) ?? tcShd;
@@ -341,10 +418,11 @@ export class StyleSheet {
       for (const sp of childrenNamed(def.el, 'w', 'tblStylePr')) {
         const type = attr(sp, 'w', 'type') as TableCondition | undefined;
         if (!type || !TABLE_CONDITIONS.includes(type)) continue;
-        const prev = cond.get(type) ?? { rPr: {} };
+        const prev = cond.get(type) ?? { rPr: {}, pPr: {} };
         const shd = parseShd(child(child(sp, 'w', 'tcPr'), 'w', 'shd'), this.theme);
         const next: CondFormat = {
           rPr: mergeProps(prev.rPr, parseRunProps(child(sp, 'w', 'rPr'), this.theme)),
+          pPr: { ...prev.pPr, ...parseParaProps(child(sp, 'w', 'pPr')) },
         };
         const merged = shd ?? prev.shd;
         if (merged) next.shd = merged;
@@ -354,6 +432,7 @@ export class StyleSheet {
     const style: TableStyle = {
       id,
       rPr,
+      pPr,
       rowBand: Math.max(1, rowBand),
       colBand: Math.max(1, colBand),
       cond,
@@ -362,6 +441,20 @@ export class StyleSheet {
     };
     this.tables.set(id, style);
     return style;
+  }
+
+  /** Paragraph layout: direct > paragraph style > table style > document defaults, attribute by attribute. */
+  effectivePara(input: {
+    table?: ParaProps | undefined;
+    pStyle?: string | undefined;
+    direct: ParaProps;
+  }): ParaProps {
+    return {
+      ...this.paraDefaults,
+      ...input.table,
+      ...this.chain(input.pStyle)?.pPr,
+      ...input.direct,
+    };
   }
 
   /**
@@ -407,6 +500,7 @@ export class StyleSheet {
       sizeHalfPt: size ?? DEFAULT_SIZE_HALF_PT,
       sizeElement: complex && merged.szCs !== undefined ? 'w:szCs' : 'w:sz',
       scalePct: merged.w ?? 100,
+      gapPt: merged.gapPt ?? 0,
     };
     if (vanishVia) out.vanishVia = vanishVia;
     if (merged.textOutline) out.outline = merged.textOutline;

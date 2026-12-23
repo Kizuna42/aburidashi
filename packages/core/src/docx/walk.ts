@@ -7,6 +7,8 @@ import {
   type Fill,
   mergeProps,
   type Paint,
+  type ParaProps,
+  parseParaProps,
   parseRunProps,
   parseShd,
   type RunProps,
@@ -15,6 +17,7 @@ import {
   type TableCondition,
   type TableStyle,
   themedColor,
+  twipsToPt,
 } from './styles';
 import { fillColor, type Theme } from './theme';
 import {
@@ -58,14 +61,23 @@ export interface WalkEnv {
   behindFills: readonly Fill[];
   /** Font size below which text counts as tiny, in half-points. */
   minHalfPt: number;
+  /** Font size of the document's default paragraph style, in half-points. */
+  bodyHalfPt: number;
   minContrast: number;
+  /** Largest left margin and largest page width of any section, in points. */
+  leftRoomPt: number;
+  pageWidthPt: number;
 }
 
 interface Ctx {
   env: WalkEnv;
   /** Background layers above the page, bottom → top (shape fills, table and cell shading). */
   layers: readonly Fill[];
-  table?: { id: string; rPr: RunProps } | undefined;
+  table?: { id: string; rPr: RunProps; pPr: ParaProps } | undefined;
+  /** Height of the table row around the text when it is fixed (w:hRule="exact"), in points; the smallest if nested. */
+  rowPt?: number | undefined;
+  /** In a table cell or a text box, whose left edge may be anywhere on the page. */
+  nested?: boolean;
   /** Content of a text box anchored in a hidden run. */
   forcedVanish: boolean;
   /** Content of a text box placed off the page or drawn at (almost) zero size. */
@@ -75,12 +87,26 @@ interface Ctx {
 interface ParaCtx extends Ctx {
   pStyle?: string | undefined;
   pShd?: Fill | undefined;
+  layout: ParaProps;
+  /**
+   * Upper estimate of the length of the paragraph's text on one line, in points, without the white space that follows it so
+   * far, whether that has a tab, and whether the text has a line break.
+   */
+  extent: { pt: number; blankPt: number; tab: boolean; lines: boolean };
   /** Field instructions (w:instrText) seen in this paragraph, flushed at its end. */
   field?: { text: string };
 }
 
 /** Character scale (w:w) below which glyphs collapse into a sliver. */
 const MIN_SCALE_PCT = 10;
+/** Type below this size (half-points) is tiny when it is also under TINY_REL of the body size, as in PDF. */
+const TINY_ABS_HALF_PT = 6;
+const TINY_REL = 0.3;
+/**
+ * A line or a row fixed to less than this share of the font size cuts every glyph down to a sliver. Lines set tighter
+ * than their type (0.7 and up) are ordinary in headings.
+ */
+const MIN_VISIBLE_HEIGHT = 0.25;
 /** Contrast below which low-contrast text counts as provably invisible. */
 const CERTAIN_CONTRAST = 1.1;
 
@@ -102,6 +128,8 @@ const SKIP = new Set([
 ]);
 
 const VML_SHAPES = new Set(['shape', 'rect', 'roundrect', 'oval', 'polyline', 'arc', 'curve']);
+/** Columns one cell may span. Word stops at 63; without a limit two cells can end up in the same column. */
+const MAX_GRID_SPAN = 1000;
 /** EMU per point (DrawingML lengths). */
 const EMU_PER_PT = 12_700;
 /** A text box at most this big (points) on a side shows nothing readable. */
@@ -214,7 +242,16 @@ function paragraphContext(pPr: Element | undefined, ctx: Ctx): ParaCtx {
   const { sheet, theme } = ctx.env;
   const pStyle = attr(child(pPr, 'w', 'pStyle'), 'w', 'val') ?? sheet.defaultParagraphStyle;
   const pShd = parseShd(child(pPr, 'w', 'shd'), theme) ?? sheet.chain(pStyle)?.pShd;
-  return { ...ctx, pStyle, pShd, field: { text: '' } };
+  const direct = parseParaProps(pPr);
+  const layout = sheet.effectivePara({ table: ctx.table?.pPr, pStyle, direct });
+  // The numbering definition sets the indent of a list item, unless the paragraph itself does.
+  const list = attr(child(child(pPr, 'w', 'numPr'), 'w', 'numId'), 'w', 'val');
+  if (list !== undefined && list.trim() !== '0') {
+    if (direct.leftPt === undefined) delete layout.leftPt;
+    if (direct.leftChars === undefined) delete layout.leftChars;
+  }
+  const extent = { pt: 0, blankPt: 0, tab: false, lines: false };
+  return { ...ctx, pStyle, pShd, layout, extent, field: { text: '' } };
 }
 
 function paragraph(p: Element, ctx: Ctx, out: Para[]): void {
@@ -222,10 +259,63 @@ function paragraph(p: Element, ctx: Ctx, out: Para[]): void {
   const para: Para = { runs: [] };
   const deferred: Para[] = [];
   inline(p, pctx, para.runs, deferred);
+  const off = leftOfPage(pctx);
+  if (off) {
+    para.runs = para.runs.map((r) => (r.hidden || !/\S/u.test(r.text) ? r : { ...r, hidden: off }));
+  }
   nonRendered(para.runs, pctx.field?.text.trim() ?? '', 'w:instrText');
   out.push(para);
   append(out, deferred);
 }
+
+/** Characters no wider than 0.72 em, also in wide bold type such as DejaVu Sans Bold; W and @ take up to 1.1 em. */
+const NARROW = /[a-ln-vx-z0-9\s.,:;!'"()-]/;
+
+/** Adds the text of a run to the estimated length of the paragraph. A tab before more text may reach any tab stop. */
+function extend(extent: ParaCtx['extent'], text: string, { emPt, gapPt }: RunFormat): void {
+  for (const ch of text) {
+    const width = (NARROW.test(ch) ? 0.72 : 1.1) * emPt + Math.max(0, gapPt);
+    if (ch === '\n') extent.lines = true;
+    if (ch === '\t') extent.tab = true;
+    else if (/\s/u.test(ch)) extent.blankPt += width;
+    else {
+      extent.pt += extent.tab ? Number.POSITIVE_INFINITY : extent.blankPt + width;
+      extent.blankPt = 0;
+    }
+  }
+}
+
+/** An indent in points; one in characters counts the size of the body text for each. */
+function indentPt(
+  pt: number | undefined,
+  chars: number | undefined,
+  env: WalkEnv,
+): number | undefined {
+  return chars ? (chars * env.bodyHalfPt) / 2 : pt;
+}
+
+/**
+ * A negative indent (w:ind) that ends the text before the left edge of the page. The text starts at the indent, so it is
+ * out of sight when even a generous estimate of its length does not reach the page. Other alignments start elsewhere.
+ */
+function leftOfPage(pctx: ParaCtx): HiddenRun | undefined {
+  const { env, layout, extent } = pctx;
+  if (layout.bidi || layout.framed) return undefined;
+  if (!['left', 'start', 'both'].includes(layout.align ?? 'left')) return undefined;
+  const left = indentPt(layout.leftPt, layout.leftChars, env) ?? 0;
+  const first = indentPt(layout.firstPt, layout.firstChars, env) ?? 0;
+  // Text that ends left of the page fills no line, so all of it is on the first one, unless there are line breaks.
+  const start = left + (extent.lines ? Math.max(0, first) : first);
+  const room = env.leftRoomPt + (pctx.nested ? env.pageWidthPt : 0);
+  if (start + extent.pt > -room) return undefined;
+  return {
+    technique: 'off-page',
+    hiddenness: 'likely',
+    evidence: [xmlEvidence('w:ind', `${round2(start)}pt`)],
+  };
+}
+
+const round2 = (n: number): number => Math.round(n * 100) / 100;
 
 function inline(el: Element, pctx: ParaCtx, runs: RunText[], deferred: Para[]): void {
   for (const c of elements(el)) inlineElement(c, pctx, runs, deferred);
@@ -247,6 +337,9 @@ function inlineElement(c: Element, pctx: ParaCtx, runs: RunText[], deferred: Par
 interface RunFormat {
   hidden: HiddenRun | undefined;
   vanish: boolean;
+  /** Width of an em and extra space after each character, in points. */
+  emPt: number;
+  gapPt: number;
 }
 
 function runFormat(rPr: Element | undefined, pctx: ParaCtx): RunFormat {
@@ -254,7 +347,12 @@ function runFormat(rPr: Element | undefined, pctx: ParaCtx): RunFormat {
   const direct = parseRunProps(rPr, theme);
   const rStyle = attr(child(rPr, 'w', 'rStyle'), 'w', 'val') ?? sheet.defaultCharacterStyle;
   const eff = sheet.effective({ table: pctx.table, pStyle: pctx.pStyle, rStyle, direct });
-  return { hidden: classify(eff, pctx), vanish: pctx.forcedVanish || eff.vanish };
+  return {
+    hidden: classify(eff, pctx),
+    vanish: pctx.forcedVanish || eff.vanish,
+    emPt: ((eff.sizeHalfPt / 2) * eff.scalePct) / 100,
+    gapPt: eff.gapPt,
+  };
 }
 
 /** Text of an mc:AlternateContent met in block, inline or run content; fmt formats text without a run. */
@@ -304,7 +402,10 @@ function runContent(
   const { hidden, vanish } = fmt;
   let text = '';
   const flush = (): void => {
-    if (text) runs.push(hidden ? { text, hidden } : { text });
+    if (text) {
+      runs.push(hidden ? { text, hidden } : { text });
+      extend(pctx.extent, text, fmt);
+    }
     text = '';
   };
   for (const c of items) {
@@ -343,6 +444,8 @@ function runContent(
         case 'object':
           textBoxes(elements(c), pctx, deferred, vanish);
           flush();
+          // A picture in the line moves the text behind it by its width.
+          pctx.extent.pt = Number.POSITIVE_INFINITY;
           altTexts(c, runs);
           break;
         default:
@@ -399,7 +502,7 @@ function textBoxes(
       } else if (isVmlShape(c)) {
         visit(elements(c), [...layers, vmlFill(c)], box ?? vmlPlacement(c), out);
       } else if (isEl(c, 'w', 'txbxContent')) {
-        walkBlock(c, { env, layers, forcedVanish: vanish, boxHidden: box }, out);
+        walkBlock(c, { env, layers, nested: true, forcedVanish: vanish, boxHidden: box }, out);
       } else visit(elements(c), layers, box, out);
     }
   };
@@ -709,6 +812,44 @@ function collect(parent: Element, local: string): Element[] {
   return out;
 }
 
+interface Cell {
+  tc: Element;
+  c0: number;
+  c1: number;
+}
+
+/**
+ * Looks up the height of a cell by row and first column: that of its row when it is fixed (w:hRule="exact"), and of all
+ * rows it covers when it is merged downwards. Undefined when one of them can grow with its content.
+ */
+function fixedHeights(
+  trs: readonly Element[],
+  rows: readonly (readonly Cell[])[],
+): (row: number, c0: number) => number | undefined {
+  const heights = trs.map((tr) => {
+    const h = child(child(tr, 'w', 'trPr'), 'w', 'trHeight');
+    return attr(h, 'w', 'hRule') === 'exact' ? twipsToPt(attr(h, 'w', 'val')) : undefined;
+  });
+  const merges = rows.map((cells) => {
+    const byColumn = new Map<number, 'restart' | 'continue'>();
+    for (const { tc, c0 } of cells) {
+      const m = child(child(tc, 'w', 'tcPr'), 'w', 'vMerge');
+      if (m) byColumn.set(c0, attr(m, 'w', 'val') === 'restart' ? 'restart' : 'continue');
+    }
+    return byColumn;
+  });
+  return (row, c0) => {
+    let sum = heights[row];
+    const merge = merges[row]?.get(c0);
+    if (merge !== 'restart') return sum;
+    for (let r = row + 1; sum !== undefined && merges[r]?.get(c0) === 'continue'; r++) {
+      const h = heights[r];
+      sum = h === undefined ? undefined : sum + h;
+    }
+    return sum;
+  };
+}
+
 function table(tbl: Element, ctx: Ctx, out: Para[]): void {
   const { sheet, theme } = ctx.env;
   const tblPr = child(tbl, 'w', 'tblPr');
@@ -716,11 +857,13 @@ function table(tbl: Element, ctx: Ctx, out: Para[]): void {
   const style = sheet.tableStyle(styleId);
   const look = parseLook(child(tblPr, 'w', 'tblLook'));
   const tblShd = parseShd(child(tblPr, 'w', 'shd'), theme) ?? style?.tblShd;
-  const rows = collect(tbl, 'tr').map((tr) => {
-    let col = intAttr(child(child(tr, 'w', 'trPr'), 'w', 'gridBefore'), 'w', 'val') ?? 0;
+  const trs = collect(tbl, 'tr');
+  const rows = trs.map((tr) => {
+    const before = intAttr(child(child(tr, 'w', 'trPr'), 'w', 'gridBefore'), 'w', 'val') ?? 0;
+    let col = Math.min(before, MAX_GRID_SPAN);
     return collect(tr, 'tc').map((tc) => {
       const span = intAttr(child(child(tc, 'w', 'tcPr'), 'w', 'gridSpan'), 'w', 'val') ?? 1;
-      const cell = { tc, c0: col, c1: col + Math.max(1, span) };
+      const cell = { tc, c0: col, c1: col + Math.min(Math.max(1, span), MAX_GRID_SPAN) };
       col = cell.c1;
       return cell;
     });
@@ -730,9 +873,11 @@ function table(tbl: Element, ctx: Ctx, out: Para[]): void {
     (max, cells) => Math.max(max, cells.at(-1)?.c1 ?? 0),
     grid ? childrenNamed(grid, 'w', 'gridCol').length : 0,
   );
+  const cellHeight = fixedHeights(trs, rows);
   rows.forEach((cells, r) => {
     for (const { tc, c0, c1 } of cells) {
       let rPr: RunProps = style?.rPr ?? {};
+      let pPr: ParaProps = style?.pPr ?? {};
       let condShd: Fill | undefined;
       if (style) {
         const active = conditions(look, style, r, rows.length, c0, c1, cols);
@@ -740,6 +885,7 @@ function table(tbl: Element, ctx: Ctx, out: Para[]): void {
           const f = active.has(k) ? style.cond.get(k) : undefined;
           if (!f) continue;
           rPr = mergeProps(rPr, f.rPr);
+          pPr = { ...pPr, ...f.pPr };
           condShd = f.shd ?? condShd;
         }
       }
@@ -748,7 +894,10 @@ function table(tbl: Element, ctx: Ctx, out: Para[]): void {
       const layers = [...ctx.layers];
       if (tblShd) layers.push(tblShd);
       if (tcShd) layers.push(tcShd);
-      walkBlock(tc, { ...ctx, layers, table: styleId ? { id: styleId, rPr } : undefined }, out);
+      const height = cellHeight(r, c0);
+      const rowPt = height === undefined ? ctx.rowPt : Math.min(height, ctx.rowPt ?? height);
+      const table = styleId ? { id: styleId, rPr, pPr } : undefined;
+      walkBlock(tc, { ...ctx, layers, nested: true, rowPt, table }, out);
     }
   });
 }
@@ -833,7 +982,10 @@ function classify(eff: EffectiveRun, pctx: ParaCtx): HiddenRun | undefined {
   }
   const color = lowContrast(eff, pctx);
   const small: Evidence[] = [];
-  if (eff.sizeHalfPt < env.minHalfPt) {
+  if (
+    eff.sizeHalfPt < env.minHalfPt ||
+    (eff.sizeHalfPt < TINY_ABS_HALF_PT && eff.sizeHalfPt < TINY_REL * env.bodyHalfPt)
+  ) {
     small.push({
       method: 'xml',
       metrics: { element: eff.sizeElement, value: eff.sizeHalfPt, fontSizePt: eff.sizeHalfPt / 2 },
@@ -842,6 +994,13 @@ function classify(eff: EffectiveRun, pctx: ParaCtx): HiddenRun | undefined {
   if (eff.scalePct < MIN_SCALE_PCT) {
     small.push({ method: 'xml', metrics: { element: 'w:w', value: eff.scalePct } });
   }
+  const { lineRule, linePt } = pctx.layout;
+  const minHeight = (eff.sizeHalfPt / 2) * MIN_VISIBLE_HEIGHT;
+  const cut = (pt: number | undefined): pt is number =>
+    pt !== undefined && pt > 0 && pt < minHeight;
+  if (lineRule === 'exact' && cut(linePt))
+    small.push(xmlEvidence('w:spacing', `${round2(linePt)}pt`));
+  if (cut(pctx.rowPt)) small.push(xmlEvidence('w:trHeight', `${round2(pctx.rowPt)}pt`));
   const others = (first: Evidence[]): Evidence[] => [
     ...first,
     ...[vanish, color?.evidence, ...small].filter(
@@ -872,6 +1031,32 @@ function classify(eff: EffectiveRun, pctx: ParaCtx): HiddenRun | undefined {
     };
   }
   return undefined;
+}
+
+/** Letter paper with one-inch margins: the least assumed where the sections say less or nothing. */
+const MIN_PAGE_WIDTH_PT = 612;
+const MIN_LEFT_ROOM_PT = 72;
+
+/**
+ * How far text can be from the left edge of the page before an indent moves it, and the page width, in points: the largest
+ * of all sections. Margins may be mirrored on even pages, and a second column can start anywhere on the page.
+ */
+export function pageRoom(body: Element): { leftRoomPt: number; pageWidthPt: number } {
+  let leftRoomPt = MIN_LEFT_ROOM_PT;
+  let pageWidthPt = MIN_PAGE_WIDTH_PT;
+  let columns = false;
+  for (const el of elements(body)) {
+    const sect = isEl(el, 'w', 'p') ? child(child(el, 'w', 'pPr'), 'w', 'sectPr') : el;
+    if (!isEl(sect, 'w', 'sectPr')) continue;
+    const mar = child(sect, 'w', 'pgMar');
+    const margin = (side: string): number => twipsToPt(attr(mar, 'w', side)) ?? 0;
+    const sides = Math.max(margin('left'), margin('start'), margin('right'), margin('end'));
+    leftRoomPt = Math.max(leftRoomPt, sides + margin('gutter'));
+    pageWidthPt = Math.max(pageWidthPt, twipsToPt(attr(child(sect, 'w', 'pgSz'), 'w', 'w')) ?? 0);
+    const cols = child(sect, 'w', 'cols');
+    if ((intAttr(cols, 'w', 'num') ?? 1) > 1 || child(cols, 'w', 'col')) columns = true;
+  }
+  return { leftRoomPt: leftRoomPt + (columns ? pageWidthPt : 0), pageWidthPt };
 }
 
 /** Page colour from w:document/w:background (an image or gradient page fill is 'unknown'). */

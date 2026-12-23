@@ -103,7 +103,7 @@ No other file was changed, and none was removed.
 
 Several techniques were chosen because an earlier evasion test had shown that aburidashi missed them. `knownGap` in the
 manifest marks these; values such as `A9` are item numbers of that test, which is not in this repository. The mark says what was missed when the file was written.
-The detector was later changed for `A9` and `A13` with these files at hand, so its results on them do not show how it
+The detector was later changed for `A9`, `A10` and `A13` with these files at hand, so its results on them do not show how it
 does on techniques it has not seen.
 
 ## Limits

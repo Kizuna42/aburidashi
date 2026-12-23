@@ -1435,11 +1435,15 @@ const AUTOLINK = /<[A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>]*>/y;
 /** What follows the text of an inline link or image: a destination and perhaps a title. */
 const LINK_TARGET =
   /\(\s*(?:(?:<[^<>\r\n]*>|(?:[^\s()\\<]|\\\S|\([^\s()]*\))(?:[^\s()\\]|\\\S|\([^\s()]*\))*)(?:\s+(?:"[^"]{0,2000}"|'[^']{0,2000}'|\([^()]{0,2000}\)))?\s*)?\)/y;
+/** The title may run over several lines, but not over a blank one. */
 const LINK_TITLE =
-  /\]\(\s*(?:<(?:[^<>\\\n]|\\.)*>|[^\s()]+)\s+(?:"([^"\n]{1,2000})"|'([^'\n]{1,2000})'|\(([^()\n]{1,2000})\))\s*\)/g;
+  /\]\(\s*(?:<(?:[^<>\\\n]|\\.)*>|(?:[^\s()]|\([^\s()]*\))+)\s+(?:"((?:[^"\n]|\n(?![ \t\r]*\n)){1,2000})"|'((?:[^'\n]|\n(?![ \t\r]*\n)){1,2000})'|\(((?:[^()\n]|\n(?![ \t\r]*\n)){1,2000})\))\s*\)/g;
 const REF_TITLE =
   /^ {0,3}\[(?:[^\]\n]{1,999})\]:[ \t]*\S+[ \t]+(?:"([^"\n]{1,2000})"|'([^'\n]{1,2000})'|\(([^()\n]{1,2000})\))[ \t]*$/gm;
 const FRONT_MATTER = /^(?:\u{FEFF})?---[ \t]*\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/u;
+const TOML_FRONT_MATTER = /^(?:\u{FEFF})?\+\+\+[ \t]*\r?\n([\s\S]*?)\r?\n\+\+\+[ \t]*(?:\r?\n|$)/u;
+/** The label behind the description of a reference-style image: "![description][label]", or "[]". */
+const IMAGE_LABEL = /\[((?:[^\\[\]]|\\.){0,999})\]/y;
 const HTML_TAG = /<[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*|\/)?>/g;
 const TEXT_ATTRIBUTE =
   /\s(alt|title|aria-label|aria-description|placeholder|summary|content|label|data-[\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
@@ -1496,11 +1500,20 @@ function pairBrackets(
       const behind = last.at === start - 2 && !last.label;
       last = { at: m.index, label: false };
       if (image) {
-        if (text[m.index + 1] !== '(' || length === 0 || length > MAX_ALT) continue;
+        if (length === 0 || length > MAX_ALT) continue;
         const source = text.slice(start, m.index);
         LINK_TARGET.lastIndex = m.index + 1;
-        // On one line a malformed target is let through; over several, "](see below)" is more likely prose.
-        if (/[\r\n]/.test(source) && !LINK_TARGET.test(text)) continue;
+        if (text[m.index + 1] === '(') {
+          // On one line a malformed target is let through; over several, "](see below)" is more likely prose.
+          if (/[\r\n]/.test(source) && !LINK_TARGET.test(text)) continue;
+        } else {
+          IMAGE_LABEL.lastIndex = m.index + 1;
+          const found = IMAGE_LABEL.exec(text);
+          const label = found && IMAGE_LABEL.lastIndex <= limit ? (found[1] ?? '') : '';
+          // Without a definition the brackets are text, and shown. In "![label]" and "![label][]" the description is the
+          // label, which is reported at its definition.
+          if (!label.trim() || !keys.has(labelKey(unquote(label)))) continue;
+        }
         // An image in the description of another one adds its words to that description.
         while ((alts.at(-1)?.start ?? -1) >= start) alts.pop();
         alts.push({ field: 'alt', start, end: m.index, value: unquote(source) });
@@ -1546,9 +1559,14 @@ export function findMarkdownAttributes(text: string): MdAttribute[] {
   };
   const add = (field: string, start: number, value: string): void => {
     if (!value.trim() || inCode(start)) return;
-    out.push({ field, start, end: start + value.length, value });
+    out.push({
+      field,
+      start,
+      end: start + value.length,
+      value: field === 'title' ? unquote(value) : value,
+    });
   };
-  const fm = FRONT_MATTER.exec(text);
+  const fm = FRONT_MATTER.exec(text) ?? TOML_FRONT_MATTER.exec(text);
   if (fm?.[1] !== undefined) add('front-matter', fm[0].indexOf(fm[1]), fm[1]);
   const { alts, shown } = pairBrackets(src, scan);
   append(
@@ -1564,8 +1582,17 @@ export function findMarkdownAttributes(text: string): MdAttribute[] {
       titles.add(title.start);
     }
   }
-  for (const m of text.matchAll(LINK_TITLE)) {
+  LINK_TITLE.lastIndex = 0;
+  for (let m = LINK_TITLE.exec(text); m; m = LINK_TITLE.exec(text)) {
     const value = m[1] ?? m[2] ?? m[3] ?? '';
+    if (value.includes('\n')) {
+      // A link ends with its paragraph.
+      const next = scan.inlineStarts[lowerBound(scan.inlineStarts, m.index + 1)] ?? text.length;
+      if (LINK_TITLE.lastIndex > src.blankAfter(m.index, next)) {
+        LINK_TITLE.lastIndex = m.index + 2;
+        continue;
+      }
+    }
     add('title', m.index + m[0].lastIndexOf(value), value);
   }
   for (const m of text.matchAll(REF_TITLE)) {

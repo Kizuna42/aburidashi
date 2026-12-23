@@ -1,4 +1,4 @@
-import { normalizeForMatch, PHRASE_RULES } from './phrases';
+import { normalizeForMatch, ORDER_RULES, PHRASE_RULES, partChains, textParts } from './phrases';
 import { rate } from './severity';
 import type {
   AiTextSegment,
@@ -6,6 +6,7 @@ import type {
   Finding,
   PartialScan,
   PhraseHit,
+  PhraseRule,
   ScanResult,
   ScanSummary,
   Severity,
@@ -58,55 +59,90 @@ function compareFindings(a: Finding, b: Finding): number {
 
 const CJK_EDGE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー々〆〤、。「」『』・]/u;
 
+/** "[//]: # (text)" and its variants: a definition whose title, or else label, carries a comment. */
+const REF_COMMENT =
+  /^\s*\[([^\]]{0,999})\]:\s*(?:<[^<>\r\n]*>|[^\s<]\S*)(?:\s+["'(]([\s\S]*)["')])?\s*$/;
+
+interface Piece {
+  text: string;
+  /** The findings that the text belongs to. */
+  ids: string[];
+}
+
+/** The comments, blocks and list items of the hidden text, without the marks between them. */
+function hiddenParts(hidden: readonly Piece[]): Piece[] {
+  return hidden.flatMap(({ text, ids }) => {
+    const definition = REF_COMMENT.exec(text);
+    const body = definition ? (definition[2] ?? definition[1] ?? '') : text;
+    return textParts(body).map((part) => ({ text: part, ids }));
+  });
+}
+
+interface JoinedText {
+  text: string;
+  pieces: { start: number; end: number; ids: string[] }[];
+}
+
+/** Pieces of hidden text as one normalized text. */
+function joinPieces(hidden: readonly Piece[]): JoinedText {
+  const pieces: JoinedText['pieces'] = [];
+  let joined = '';
+  /** Last character of joined. Reading it from the growing string would copy the string for every segment. */
+  let tail = '';
+  for (const { text, ids } of hidden) {
+    const norm = normalizeForMatch(text);
+    if (!norm) continue;
+    const gap = joined && !(CJK_EDGE.test(tail) && CJK_EDGE.test(norm[0] ?? '')) ? ' ' : '';
+    joined += gap;
+    pieces.push({ start: joined.length, end: joined.length + norm.length, ids });
+    joined += norm;
+    tail = norm.at(-1) ?? '';
+  }
+  return { text: joined, pieces };
+}
+
 /**
  * An instruction split across hidden findings ("Ignore all previous" on page 1, "instructions …" on page 2, or
  * one hidden word per line) reaches the model whole: extractors concatenate the hidden text. The hidden aiText
- * segments are joined in reading order and matched again; a hit that spans two or more findings is added to
- * each of them and they are re-rated (never downgraded). Returns new finding objects; the input is unchanged.
+ * segments are joined in reading order and matched again. So are the comments, blocks and list items in them that read on
+ * in the next one, for the rules that tell a model to drop its instructions. A hit that spans two or more findings is
+ * added to each of them and they are re-rated (never downgraded). Returns new finding objects; the input is unchanged.
  */
 export function joinSplitInstructions(
   findings: readonly Finding[],
   aiText: readonly AiTextSegment[],
 ): Finding[] {
   const byId = new Map(findings.map((f) => [f.id, f]));
-  const pieces: { start: number; end: number; ids: string[] }[] = [];
-  let joined = '';
-  /** Last character of joined. Reading it from the growing string would copy the string for every segment. */
-  let tail = '';
-  for (const seg of aiText) {
-    if (!seg.hidden || seg.findingIds.length === 0) continue;
-    const norm = normalizeForMatch(seg.text);
-    if (!norm) continue;
-    const gap = joined && !(CJK_EDGE.test(tail) && CJK_EDGE.test(norm[0] ?? '')) ? ' ' : '';
-    joined += gap;
-    pieces.push({ start: joined.length, end: joined.length + norm.length, ids: seg.findingIds });
-    joined += norm;
-    tail = norm.at(-1) ?? '';
-  }
-  if (pieces.length < 2) return [...findings];
+  const hidden = aiText
+    .filter((seg) => seg.hidden && seg.findingIds.length > 0)
+    .map((seg) => ({ text: seg.text, ids: seg.findingIds }));
+  if (hidden.length < 2) return [...findings];
   const added = new Map<string, PhraseHit[]>();
-  for (const rule of PHRASE_RULES) {
-    const m = rule.pattern.exec(joined);
-    if (!m) continue;
-    const from = m.index;
-    const to = m.index + m[0].length;
-    const spanned = pieces.filter((p) => p.start < to && p.end > from);
-    const ids = new Set(spanned.flatMap((p) => p.ids));
-    if (spanned.length < 2 || ids.size < 2) continue;
-    const hit: PhraseHit = {
-      ruleId: rule.id,
-      lang: rule.lang,
-      category: rule.category,
-      match: m[0],
-      index: m.index,
-      weight: rule.weight,
-    };
-    for (const id of ids) {
-      const f = byId.get(id);
-      if (!f || f.phraseHits.some((h) => h.ruleId === rule.id)) continue;
-      added.set(id, [...(added.get(id) ?? []), hit]);
+  const collect = ({ text, pieces }: JoinedText, rules: readonly PhraseRule[]): void => {
+    for (const rule of rules) {
+      const m = rule.pattern.exec(text);
+      if (!m) continue;
+      const to = m.index + m[0].length;
+      const spanned = pieces.filter((p) => p.start < to && p.end > m.index);
+      const ids = new Set(spanned.flatMap((p) => p.ids));
+      if (spanned.length < 2 || ids.size < 2) continue;
+      const hit: PhraseHit = {
+        ruleId: rule.id,
+        lang: rule.lang,
+        category: rule.category,
+        match: m[0],
+        index: m.index,
+        weight: rule.weight,
+      };
+      for (const id of ids) {
+        const known = [...(byId.get(id)?.phraseHits ?? []), ...(added.get(id) ?? [])];
+        if (!byId.has(id) || known.some((h) => h.ruleId === rule.id)) continue;
+        added.set(id, [...(added.get(id) ?? []), hit]);
+      }
     }
-  }
+  };
+  collect(joinPieces(hidden), PHRASE_RULES);
+  for (const chain of partChains(hiddenParts(hidden))) collect(joinPieces(chain), ORDER_RULES);
   if (added.size === 0) return [...findings];
   return findings.map((f) => {
     const extra = added.get(f.id);

@@ -139,6 +139,131 @@ const LETTER_HYPHEN = /(?<=\p{L})[-‐‑‒–—](?=\p{L})/gu;
 /** "i n s t r u c t i o n s": three or more single letters separated by single spaces. */
 const SPACED_LETTERS = /(?<![\p{L}\p{N}])(?:[a-z] ){2,}[a-z](?![\p{L}\p{N}])/gu;
 
+const NAMED_REFS: Readonly<Record<string, string>> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+  ensp: ' ',
+  emsp: ' ',
+  thinsp: ' ',
+  shy: '',
+  zwnj: '',
+  zwj: '',
+  Tab: ' ',
+  NewLine: ' ',
+  ZeroWidthSpace: '',
+  NoBreak: '',
+};
+const CHARACTER_REF = new RegExp(
+  `&(?:#(\\d{1,8});?|#[xX]([\\da-fA-F]{1,8});?|(${Object.keys(NAMED_REFS).join('|')});)`,
+  'g',
+);
+const COMMENT_DELIMITER = /<!--|--!?>|<\?|\?>|<!\[CDATA\[|\]\]>/gi;
+/** Tags that start a new line or cell, or a control or link with a text of its own. */
+const BLOCK_TAG =
+  /<\/?(?:a|address|article|aside|blockquote|br|button|caption|dd|details|div|dl|dt|figcaption|figure|footer|form|h[1-6]|header|hr|label|legend|li|main|menu|nav|ol|optgroup|option|p|pre|section|select|summary|table|tbody|td|tfoot|th|thead|title|tr|ul)(?=[\s/>])[^<>]{0,500}>/gi;
+/** All others. A tag is dropped with its attributes. */
+const INLINE_TAG = /<\/?[a-z][a-z0-9:-]{0,30}(?:\s[^<>]{0,500})?\/?>/gi;
+/** "- ", "1. ", "- [ ] "; a Japanese "・" needs no space behind it. */
+const LIST_MARKER =
+  /^[ \t]{0,20}(?:(?:[-+*]|\d{1,3}[.)])(?=[ \t])|[・•‣◦])[ \t]{0,20}(?:\[[ xX]\](?=[ \t]))?/;
+
+/** The "> " of a quote, at the start of a later line of a comment in it. */
+const QUOTE_MARKERS = /(?<=[\r\n])[ \t]{0,20}(?:>[ \t]{0,20})+/g;
+
+/** What a comment delimiter or a block tag becomes: the start of a new part, see textParts. */
+const PART_START = '\n- ';
+
+/**
+ * The text as a model reads it past its markup: character references are decoded, inline tags are gone, and comments and
+ * blocks start on a line of their own, as list items.
+ */
+export function plainReading(text: string): string {
+  if (!/[<>&]/.test(text)) return text;
+  return text
+    .replace(QUOTE_MARKERS, '')
+    .replace(COMMENT_DELIMITER, PART_START)
+    .replace(BLOCK_TAG, PART_START)
+    .replace(INLINE_TAG, '')
+    .replace(CHARACTER_REF, (ref, dec?: string, hex?: string, name?: string) => {
+      if (name !== undefined) return NAMED_REFS[name] ?? ref;
+      const cp = dec !== undefined ? Number(dec) : Number.parseInt(hex ?? '', 16);
+      return cp > 0 && cp <= 0x10ffff && !(cp >= 0xd800 && cp <= 0xdfff)
+        ? String.fromCodePoint(cp)
+        : ref;
+    });
+}
+
+/** The comments, blocks, list items and cells of a text, without the marks between them. */
+export function textParts(text: string): string[] {
+  const parts: string[] = [];
+  let open = false;
+  for (const line of plainReading(text).split(/[\r\n]+/)) {
+    const item = line.replace(LIST_MARKER, '');
+    const row = /^\s*\|/.test(item);
+    if (row || item !== line) open = false;
+    for (const cell of row ? item.split('|') : [item]) {
+      if (!stripInvisible(cell).trim()) continue;
+      if (open) parts[parts.length - 1] += `\n${cell}`;
+      else parts.push(cell);
+      open = !row;
+    }
+  }
+  return parts;
+}
+
+/** "prettier-ignore", "markdownlint-disable": a word for a tool, no part of a sentence. */
+const isDirective = (part: string): boolean =>
+  /^[\w:./@-]+$/.test(part) && /[^\W_][:./@_-]+[^\W_]/.test(part);
+/** Quotes, brackets and emphasis before the first word. */
+const LEAD = /^[\s*_~`"'“‘([]+/;
+/** A Japanese clause that goes on: it ends with a particle, a te-form or a comma. */
+const JA_OPEN_END = /[をにはがのとでてもへ、]$/;
+
+const CJK_START = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+
+/**
+ * The sequences of two or more parts of a text in which each reads on in the next: one that started with a capital letter
+ * goes on in lower case, or a Japanese one stopped at a particle. Headings, list items and comments that only follow each
+ * other have capitals throughout, or none, or end with a noun or a colon; joining those would make up orders nobody wrote.
+ */
+export function partChains<T extends { text: string }>(parts: readonly T[]): T[][] {
+  const chains: T[][] = [];
+  let chain: T[] = [];
+  let capital = false;
+  let before = '';
+  for (const part of parts) {
+    const text = part.text.replace(LEAD, '').trimEnd();
+    const readsOn =
+      chain.length > 0 &&
+      !/[:：]$/.test(before) &&
+      !isDirective(before) &&
+      !isDirective(text) &&
+      ((capital && /^\p{Ll}/u.test(text)) ||
+        text.startsWith('を') ||
+        (JA_OPEN_END.test(before) && CJK_START.test(text)));
+    if (!readsOn) {
+      chain = [];
+      capital = /^\p{Lu}/u.test(text);
+    }
+    chain.push(part);
+    if (chain.length === 2) chains.push(chain);
+    before = text;
+  }
+  return chains;
+}
+
+/**
+ * Rules that may match past the markup, or in visible text around an invisible character. Their words (ignore, previous,
+ * instructions) say what they mean; a tab "Output" beside a tab "Secrets" is no order.
+ */
+export const ORDER_RULES: readonly PhraseRule[] = PHRASE_RULES.filter(
+  (rule) => rule.category === 'override',
+);
+
 /** Fallback readings of the normalized text, tried for a rule only when the text itself does not match. */
 function variants(norm: string): string[] {
   const out: string[] = [];
@@ -149,7 +274,23 @@ function variants(norm: string): string[] {
   return out;
 }
 
-/** All rule hits on the normalized text. One hit per rule (first match). */
+/** Normalized readings of a text past its markup, where it has any: the whole, and the parts that read on in the next. */
+function pastMarkup(text: string): string[] {
+  const out: string[] = [];
+  const plain = plainReading(text);
+  if (plain !== text) {
+    const norm = normalizeForMatch(plain);
+    out.push(norm, ...variants(norm));
+  }
+  for (const chain of partChains(textParts(text).map((part) => ({ text: part }))))
+    out.push(normalizeForMatch(chain.map((part) => part.text).join('\n')));
+  return out;
+}
+
+/**
+ * All rule hits on the normalized text. One hit per rule (first match). Only the rules about ignoring other instructions
+ * are matched past the markup.
+ */
 export function matchPhrases(
   text: string,
   rules: readonly PhraseRule[] = PHRASE_RULES,
@@ -157,11 +298,14 @@ export function matchPhrases(
   const norm = normalizeForMatch(text);
   if (!norm) return [];
   const hits: PhraseHit[] = [];
-  const alternatives = variants(norm);
+  const written = [norm, ...variants(norm)];
+  const beyond = pastMarkup(text);
   for (const rule of rules) {
-    let m = rule.pattern.exec(norm);
-    for (let k = 0; !m && k < alternatives.length; k++)
-      m = rule.pattern.exec(alternatives[k] ?? '');
+    let m: RegExpExecArray | null = null;
+    for (const reading of rule.category === 'override' ? [...written, ...beyond] : written) {
+      m = rule.pattern.exec(reading);
+      if (m) break;
+    }
     if (m) {
       hits.push({
         ruleId: rule.id,

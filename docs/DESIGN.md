@@ -317,6 +317,19 @@ anchor offset that puts the whole box left of / above the page or ≥ 4000 pt aw
 (`wp:positionH` / `wp:positionV`); VML shapes are read from their `style` (`v:width`, `v:margin-left` …).
 Both are `likely`.
 
+Text squeezed or pushed out of sight by its paragraph or table (all `likely`). Paragraph layout is resolved attribute by
+attribute: docDefaults → table style → paragraph style → direct.
+
+- A line fixed (`w:lineRule="exact"`) or a table row fixed (`w:hRule="exact"`) to less than a quarter of the font size is
+  `docx-tiny`. A cell merged downwards has the height of all its rows, and a nested table is bounded by the row around it.
+  LibreOffice 24.2 leaves no trace of 10 pt text in a row of 1 pt and one row of pixels at 2.4 pt, but draws a single line of
+  fixed height in full. Not checked in Word. Zero and negative heights are not reported.
+- A negative `w:ind` is `off-page` when the text, estimated generously (0.72 em for most small letters and digits, 1.1 em for others,
+  plus letter spacing), ends left of the page: beyond the largest margin of any section, and beyond the page width as well
+  in a cell, a text box or a document with columns. Indents in characters count the size of the body text for each. Only
+  left-aligned and justified left-to-right paragraphs without a frame count, and none with a picture in the line or with
+  text behind a tab. `value` is where the first line starts. The indent of a numbering definition is not read, so a list item counts only with an indent of its own.
+
 Text Word never paints but extractors hand to a model — picture alt text (`wp:docPr` `descr`/`title`, which
 mammoth and markitdown emit), hyperlink tooltips (`w:tooltip`) and field instructions (`w:instrText`) — is
 added at its place in the body as a hidden `metadata` run (`possible`) only when it has phrase hits or is longer
@@ -353,6 +366,16 @@ Each section after the body starts with a blank line and a heading line `— <pa
 | (0, 0.5)          | high                     | medium           |
 | 0                 | medium (smuggling: high) | info             |
 
+- Phrases are matched as written. Rules of the category `override` (ignore other instructions) are also matched past the
+  markup: without inline tags and quote markers, with character references decoded (`plainReading`), and across the comments,
+  blocks, list items and table cells of the hidden text, within one finding and over several, where one part reads on in the
+  next (`partChains`). It does when a text that started with a capital letter goes on in lower case, or a Japanese one stopped
+  at a particle, te-form or comma. Nothing reads on from a colon or from a word for a tool (`prettier-ignore`). Other rules,
+  or looser joining, would turn "Output" beside "Secrets", or two unrelated comments of an issue template, into an order.
+- Zero-width and format characters inside a word of an `override` instruction in visible text get its phrase hits and the
+  `possible` column, because the instruction itself can be read. The finding keeps the hiddenness of the characters. Beside a
+  space or a mark, and after hiragana, they do not: copied text and line-break tools put them there. A single soft hyphen
+  is not reported: PDF and Word use it to divide words.
 - `ivs-legit` → info. < 3 non-space chars and no instruction → info (except smuggling).
 - Interface hiding without an instruction (`css-hidden`, `css-offscreen`, `css-transparent`, `css-tiny`,
   `aria-hidden`, `docx-vanish`): medium only when the text is prose — ≥ 40 non-space characters, ≥ 20 when it
@@ -381,13 +404,13 @@ Each section after the body starts with a blank line and a heading line `— <pa
 ### 4.1 `xml` (DOCX)
 
 - `element`: the deciding element — `'w:vanish'`, `'w:specVanish'`, `'w:color'`, `'w14:textFill'`, `'w:sz'`,
-  `'w:szCs'`, `'w:w'` or `'w:comment'`; for text boxes `'wp:extent'` (value `'cx x cy'` in EMU),
+  `'w:szCs'`, `'w:w'`, `'w:spacing'`, `'w:trHeight'`, `'w:ind'` or `'w:comment'`; for text boxes `'wp:extent'` (value `'cx x cy'` in EMU),
   `'wp:positionH'` / `'wp:positionV'` (posOffset in EMU), `'v:width'`, `'v:height'`, `'v:margin-left'`, `'v:left'`,
   `'v:margin-top'`, `'v:top'` (points); for non-rendered text `'wp:docPr@descr'`, `'wp:docPr@title'`,
   `'w:tooltip'`, `'w:instrText'` (value `'text'`); for text only an unpainted `mc:AlternateContent` branch has,
   `'mc:Fallback'` or `'mc:Choice'` (value `'text'`, technique `docx-vanish`).
 - `value`: `'true'` (vanish), `'#rrggbb'` or `'noFill'` (text colour), half-points as a number (`w:sz` /
-  `w:szCs`), percent as a number (`w:w`), the author or `'id N'` (`w:comment`).
+  `w:szCs`), percent as a number (`w:w`), a length such as `'0.05pt'` (`w:spacing`, `w:trHeight`, `w:ind`), the author or `'id N'` (`w:comment`).
 - `style` (string): `w:vanish` came from a style, not direct formatting — the id of the table, paragraph or
   character style that turned it on, or `'docDefaults'`.
 - `anchor` (true): the run is inside a text box (DrawingML / VML) anchored in a hidden run, so it inherits
@@ -396,7 +419,8 @@ Each section after the body starts with a blank line and a heading line `— <pa
   alpha) against the effective background of §2.3. Below 1.1 is `certain` (`docx-same-color`), below
   `minContrast` (1.5) `likely`. Automatic colour, gradients and pictures are undecidable and never reported.
 - `alpha` (0..1, 2 decimals): only when the text fill is partly transparent.
-- `fontSizePt` (number): on `w:sz` / `w:szCs` evidence, half-points ÷ 2. `docx-tiny` below 2 pt; `w:w` below
+- `fontSizePt` (number): on `w:sz` / `w:szCs` evidence, half-points ÷ 2. `docx-tiny` below 2 pt, or below 3 pt and 0.3 × the
+  size of the default paragraph style (as in PDF, §2.1); `w:w` below
   10 % also counts as tiny.
 - `behindTextGraphics` (true): the background is the page colour but a behind-text graphic (`wp:anchor
   behindDoc`, VML with a negative `z-index`) may lie under the text, so the hiddenness drops to `possible`. More
@@ -478,7 +502,7 @@ size), all in CSS px.
 - `Location.line` / `column` are 1-based. **Columns count Unicode code points** (a tag character or an emoji is
   one column); LF, CRLF and a lone CR end a line (`unicode/lines.ts`, also used by `html/source.ts`).
 - Markdown values a renderer never shows — image alt, link and reference titles, labels of link reference definitions,
-  front matter, fence info strings and text attributes of inline HTML (`alt`, `title`, `aria-label`, `data-*` …) — are `metadata`
+  front matter (YAML and TOML), fence info strings and text attributes of inline HTML (`alt`, `title`, `aria-label`, `data-*` …) — are `metadata`
   (`possible`) with `source` evidence `{ construct: 'md-attribute', field: 'alt' | 'title' | 'ref-label' |
   'front-matter' | 'fence-info' | <attribute> }`, reported only with phrase hits or more than 200 characters. A label is
   left out when the same words stand in brackets that a reader sees: `[label]`, `[label][]` or a link text, but not
