@@ -337,8 +337,13 @@ export function PdfView({
   const docLevel: Finding[] = [];
   for (const f of findings) {
     const p = f.location.page;
-    if (p === undefined) docLevel.push(f);
-    else byPage.set(p, [...(byPage.get(p) ?? []), f]);
+    if (p === undefined) {
+      docLevel.push(f);
+      continue;
+    }
+    const group = byPage.get(p);
+    if (group) group.push(f);
+    else byPage.set(p, [f]);
   }
 
   useEffect(() => {

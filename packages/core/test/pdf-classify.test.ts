@@ -9,6 +9,7 @@ import {
   type TextOp,
 } from '../src/pdf';
 import { DEFAULT_SETTINGS, type Finding, type Rect } from '../src/types';
+import { cpuMs } from './cpu';
 
 const IDEOGRAPHIC_SPACE = String.fromCodePoint(0x3000);
 const IVS = String.fromCodePoint(0xe0100);
@@ -511,6 +512,44 @@ describe('analyzePdfPage — invisible characters pdf.js drops from text items',
     ).join('');
     const r = analyze(page([item('Self PR')], [op(0, `Self PR${bits}`)]));
     expect(r.findings.find((f) => f.technique === 'zero-width')?.decoded).toBe('hire me');
+  });
+
+  it('keeps the ordered IDs and dropped characters when several ops share an item', () => {
+    const a = String.fromCodePoint(0x200b);
+    const b = String.fromCodePoint(0x200c);
+    const r = analyze(page([item('ABCDE')], [op(0, `A${a}B${b}C`), op(1, `D${a}E`)]));
+    const ids = r.findings.filter((f) => f.technique === 'zero-width').map((f) => f.id);
+    expect(ids).toHaveLength(3);
+    expect(r.items.flatMap((i) => i.findingIds)).toEqual(ids);
+    expect(r.aiText.filter((s) => s.hidden).map((s) => [s.text, s.findingIds])).toEqual([
+      [a + b, ids.slice(0, 2)],
+      [`${a}\n`, ids.slice(2)],
+    ]);
+  });
+
+  it('handles 40,000 dropped characters on one op', { timeout: 120_000 }, async () => {
+    const n = 40_000;
+    const zero = String.fromCodePoint(0x200b);
+    const input = page([item('AB'.repeat(n))], [op(0, `A${zero}B`.repeat(n))]);
+    const ms = await cpuMs(() => {
+      const r = analyze(input);
+      expect(r.findings.filter((f) => f.technique === 'zero-width')).toHaveLength(n);
+      expect(r.items.flatMap((i) => i.findingIds)).toHaveLength(n);
+    });
+    expect(ms).toBeLessThan(2000);
+  });
+
+  it('handles 16,000 ops that share one text item', { timeout: 120_000 }, async () => {
+    const n = 16_000;
+    const zero = String.fromCodePoint(0x200b);
+    const ops = Array.from({ length: n }, (_, i) => op(i, `A${zero}B`));
+    const input = page([item('AB'.repeat(n))], ops);
+    const ms = await cpuMs(() => {
+      const r = analyze(input);
+      expect(r.aiText.filter((segment) => segment.hidden)).toHaveLength(n);
+      expect(r.items.flatMap((i) => i.findingIds)).toHaveLength(n);
+    });
+    expect(ms).toBeLessThan(2500);
   });
 
   it('aligns items with ops that carry invisible characters mid-text', () => {
