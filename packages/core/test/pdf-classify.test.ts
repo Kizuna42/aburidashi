@@ -9,6 +9,7 @@ import {
   type TextOp,
 } from '../src/pdf';
 import { DEFAULT_SETTINGS, type Finding, type Rect } from '../src/types';
+import { cpuMs } from './cpu';
 
 const IDEOGRAPHIC_SPACE = String.fromCodePoint(0x3000);
 const IVS = String.fromCodePoint(0xe0100);
@@ -524,6 +525,18 @@ describe('analyzePdfPage — invisible characters pdf.js drops from text items',
       [a + b, ids.slice(0, 2)],
       [`${a}\n`, ids.slice(2)],
     ]);
+  });
+
+  it('handles 40,000 dropped characters on one op', { timeout: 120_000 }, async () => {
+    const n = 40_000;
+    const zero = String.fromCodePoint(0x200b);
+    const input = page([item('AB'.repeat(n))], [op(0, `A${zero}B`.repeat(n))]);
+    const ms = await cpuMs(() => {
+      const r = analyze(input);
+      expect(r.findings.filter((f) => f.technique === 'zero-width')).toHaveLength(n);
+      expect(r.items.flatMap((i) => i.findingIds)).toHaveLength(n);
+    });
+    expect(ms).toBeLessThan(3000);
   });
 
   it('aligns items with ops that carry invisible characters mid-text', () => {
