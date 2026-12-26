@@ -72,14 +72,19 @@ export function scanOpsUnicode(
   }
 
   const dropped = new Map<number, string>();
+  // Many ops can share one long text item. Check that item's characters only once per page.
+  const keptByItem: boolean[] = [];
   ops.forEach((op, k) => {
     const fromItems = opItems[k] ?? [];
     if (fromItems.length === 0) return;
     const inv = invisibleChars(op.text);
     if (!inv) return;
     const kept = fromItems.some((i) => {
-      const str = items[i]?.str ?? '';
-      return stripInvisible(str) !== str;
+      if (keptByItem[i] === undefined) {
+        const str = items[i]?.str ?? '';
+        keptByItem[i] = stripInvisible(str) !== str;
+      }
+      return keptByItem[i];
     });
     if (!kept) dropped.set(k, inv);
   });

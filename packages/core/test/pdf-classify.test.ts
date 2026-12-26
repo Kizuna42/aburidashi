@@ -536,7 +536,20 @@ describe('analyzePdfPage — invisible characters pdf.js drops from text items',
       expect(r.findings.filter((f) => f.technique === 'zero-width')).toHaveLength(n);
       expect(r.items.flatMap((i) => i.findingIds)).toHaveLength(n);
     });
-    expect(ms).toBeLessThan(3000);
+    expect(ms).toBeLessThan(2000);
+  });
+
+  it('handles 16,000 ops that share one text item', { timeout: 120_000 }, async () => {
+    const n = 16_000;
+    const zero = String.fromCodePoint(0x200b);
+    const ops = Array.from({ length: n }, (_, i) => op(i, `A${zero}B`));
+    const input = page([item('AB'.repeat(n))], ops);
+    const ms = await cpuMs(() => {
+      const r = analyze(input);
+      expect(r.aiText.filter((segment) => segment.hidden)).toHaveLength(n);
+      expect(r.items.flatMap((i) => i.findingIds)).toHaveLength(n);
+    });
+    expect(ms).toBeLessThan(2500);
   });
 
   it('aligns items with ops that carry invisible characters mid-text', () => {
