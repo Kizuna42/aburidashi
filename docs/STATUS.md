@@ -1,12 +1,13 @@
 # 現状と残件
 
-Aburidashi の今の状態と、次にやることの正本です。作業を再開するときは最初にここを読み、作業を終えたら更新します。2026-12-23 時点の内容です。
+Aburidashi の今の状態と、次にやることの正本です。作業を再開するときは最初にここを読み、作業を終えたら更新します。2026-12-26 時点の内容です。
 
 ## 今の状態
 
 - 公開先: https://aburidashi.kizuna42.workers.dev （Cloudflare Workers の静的アセット。Worker のコードはなし）。最後の反映は 2026-12-23、commit `fbfc0ca`。
 - リポジトリ: https://github.com/Kizuna42/aburidashi （public、既定ブランチは `main`、ライセンスは MIT）
 - CI は PR と main への push で lint・型検査・単体テスト・ビルド・E2E を実行する。続いて、npm 用に固めたパッケージを Linux・macOS・Windows と、フォントもネットワークもないコンテナで確かめる（[DESIGN.md](DESIGN.md) の 9.3）。各 Action は SHA で固定し、配布物にソースマップが入っていないことも検査する。
+- 通常の CI は Chromium の Headless Shell と FFmpeg を取得し、画面を開かずに E2E を実行する。タグから呼び出す配布用の検査では通常版の Chromium も取得する。
 - 画像生成用の E2E は `SCREENSHOTS=1` のときだけ実行する。本番で同梱サンプルだけを確かめるには `pnpm --filter @aburidashi/web e2e:live e2e/samples.spec.ts e2e/i18n.spec.ts` を使う。
 - `packages/aburidashi` に npm 用のライブラリと CLI がある（設計は [DESIGN.md](DESIGN.md) の 9 章）。**npm には未公開。** 公開用の `release.yml` はあるが、下の「npm への公開」の設定が済むまで、最初のジョブで止まる。
 - [benchmark/](../benchmark/README.md) に、隠した文字と見える文字を対にした検査用ファイル 560 件と、CLI の結果（[RESULTS.md](../benchmark/RESULTS.md)）がある。正解は aburidashi を使わずに決めた。画素で確かめたのは PDF だけ。他の道具は動かしていない。
