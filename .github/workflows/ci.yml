@@ -69,7 +69,11 @@ jobs:
           aburidashi --since HEAD^1 --format github
           --exclude apps/web/public/samples --exclude packages/core/test
           --exclude benchmark/cases --exclude benchmark/manifest.json --exclude benchmark/results
-      - run: pnpm --filter @aburidashi/web exec playwright install --with-deps chromium
+      # Keep the full installation when release.yml calls this workflow on a tag.
+      - if: github.ref_type == 'tag'
+        run: pnpm --filter @aburidashi/web exec playwright install --with-deps chromium
+      - if: github.ref_type != 'tag'
+        run: pnpm --filter @aburidashi/web exec playwright install --with-deps --only-shell chromium
       - run: pnpm e2e
 
   smoke:
