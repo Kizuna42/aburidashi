@@ -513,6 +513,19 @@ describe('analyzePdfPage — invisible characters pdf.js drops from text items',
     expect(r.findings.find((f) => f.technique === 'zero-width')?.decoded).toBe('hire me');
   });
 
+  it('keeps the ordered IDs and dropped characters when several ops share an item', () => {
+    const a = String.fromCodePoint(0x200b);
+    const b = String.fromCodePoint(0x200c);
+    const r = analyze(page([item('ABCDE')], [op(0, `A${a}B${b}C`), op(1, `D${a}E`)]));
+    const ids = r.findings.filter((f) => f.technique === 'zero-width').map((f) => f.id);
+    expect(ids).toHaveLength(3);
+    expect(r.items.flatMap((i) => i.findingIds)).toEqual(ids);
+    expect(r.aiText.filter((s) => s.hidden).map((s) => [s.text, s.findingIds])).toEqual([
+      [a + b, ids.slice(0, 2)],
+      [`${a}\n`, ids.slice(2)],
+    ]);
+  });
+
   it('aligns items with ops that carry invisible characters mid-text', () => {
     const ops = [op(0, `Hello${payload}World`)];
     expect(matchItemsToOps([{ str: 'HelloWorld' }], ops)).toEqual([ops[0]]);

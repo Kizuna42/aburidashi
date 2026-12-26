@@ -1,4 +1,4 @@
-import { append } from '../append';
+import { append, appendToGroup } from '../append';
 import { matchPhrases } from '../phrases';
 import { rate } from '../severity';
 import type {
@@ -331,7 +331,7 @@ export function analyzePdfPage(
   unicode.dropped.forEach((text, k) => {
     const last = opItems[k]?.at(-1);
     if (last === undefined) return;
-    tails.set(last, [...(tails.get(last) ?? []), { text, ids: unicode.idsByOp.get(k) ?? [] }]);
+    appendToGroup(tails, last, { text, ids: unicode.idsByOp.get(k) ?? [] });
   });
 
   const items: PageTextItem[] = [];

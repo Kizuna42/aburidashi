@@ -1,3 +1,4 @@
+import { appendToGroup } from '../append';
 import type { Finding, Rect } from '../types';
 import { scanUnicode, stripInvisible } from '../unicode';
 import type { PageContext } from './runs';
@@ -65,7 +66,7 @@ export function scanOpsUnicode(
     const start = f.location.offset ?? 0;
     const first = opAt(start);
     const last = opAt(start + Math.max(0, (f.location.length ?? 1) - 1));
-    for (let k = first; k <= last; k++) idsByOp.set(k, [...(idsByOp.get(k) ?? []), f.id]);
+    for (let k = first; k <= last; k++) appendToGroup(idsByOp, k, f.id);
     const rect = rectOfOp(first) ?? rectOfOp(last);
     f.location = rect ? { page, rect, part: 'body' } : { page, part: 'body' };
   }
