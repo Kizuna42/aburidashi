@@ -747,13 +747,16 @@ interface Run {
 
 `.github/workflows/ci.yml` runs on pull requests and on `main`; `release.yml` calls the same file on a tag.
 
-1. `verify`: lint, types, unit tests and build. It packs the package once (`pnpm pack`), records the SHA-256 and uploads the
-   tarball. On a pull request it then runs the recipe of the README with that tarball (`--since HEAD^1`), without the
-   samples and the test files of core. The E2E tests come last.
-2. `smoke` installs the tarball outside the workspace and runs `packages/aburidashi/test/smoke.mjs`: Ubuntu with Node 22.13.0
-   (the lowest version allowed) and 24, macOS and Windows with 24. The Ubuntu job repeats it in a slim container that has no
-   fonts and no network.
-3. `package` passes only if every `smoke` job passed. It has a fixed name, so it can be a required check beside `verify`.
+1. `build` runs lint, type checks, unit tests and the build. It packs the package once (`pnpm pack`), records the
+   SHA-256 and uploads the tarball. On a pull request it then runs the README recipe with that tarball
+   (`--since HEAD^1`), excluding the samples and the test files of core.
+2. In parallel, `browser` builds the web app and CLI in a separate checkout and runs E2E. The required check `verify`
+   needs both jobs to pass and a valid package digest.
+3. After `verify`, `smoke` installs the tarball outside the workspace and runs `packages/aburidashi/test/smoke.mjs`
+   on Ubuntu with Node 22.13.0 (the lowest version allowed) and 24, and on macOS and Windows with 24. The Ubuntu job
+   repeats it in a slim container that has no fonts and no network.
+4. The required check `package` needs `verify` and every `smoke` job to pass. Only then does the workflow return the
+   digest to the release workflow.
 
 `release.yml` starts only on a pushed tag `v*`, never on a pull request.
 
